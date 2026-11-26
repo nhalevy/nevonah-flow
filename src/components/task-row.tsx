@@ -8,6 +8,8 @@ import { BUCKET_STYLE } from "@/lib/buckets";
 import { formatShortDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, WINDOW_LABEL, type Task } from "@/lib/types";
+import { taskColorClass, taskColorStyle } from "@/lib/colors";
+import { TagPills } from "./task-bits";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Avatar } from "./avatar";
 import { WaitPicker } from "./wait-picker";
@@ -68,7 +70,8 @@ export function MoonButton({ task, className }: { task: Task; className?: string
 
 /** One task line: ☐ always; ⏳ 🌙 on hover/focus (always visible on touch screens). */
 export function TaskRow({ task, showProject = true, showWindow = true }: { task: Task; showProject?: boolean; showWindow?: boolean }) {
-  const { projectById, personById, effective, today } = useStore();
+  const { projectById, personById, effective, today, tagsOfTask } = useStore();
+  const tags = tagsOfTask(task.id);
   const openTask = useOpenTask();
   const project = projectById.get(task.project_id);
   const assignee = task.assignee_id ? personById.get(task.assignee_id) : undefined;
@@ -85,7 +88,13 @@ export function TaskRow({ task, showProject = true, showWindow = true }: { task:
   ].filter(Boolean);
 
   return (
-    <div className="group/row flex items-start gap-3 rounded-xl px-2 py-2.5 hover:bg-accent/60 focus-within:bg-accent/60">
+    <div
+      style={taskColorStyle(task.color)}
+      className={cn(
+        "group/row flex items-start gap-3 rounded-xl px-2 py-2.5 hover:bg-accent/60 focus-within:bg-accent/60",
+        task.color && cn(taskColorClass, "pl-3"),
+      )}
+    >
       <span className="pt-0.5">
         <CheckButton task={task} />
       </span>
@@ -99,7 +108,12 @@ export function TaskRow({ task, showProject = true, showWindow = true }: { task:
         <span dir="auto" className="text-sm font-semibold leading-snug">
           {task.title}
         </span>
-        {meta.length > 0 && <span className="text-xs text-muted-foreground">{meta.join(" · ")}</span>}
+        {(meta.length > 0 || tags.length > 0) && (
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            {meta.length > 0 && <span>{meta.join(" · ")}</span>}
+            <TagPills tags={tags} />
+          </span>
+        )}
       </button>
       {task.status !== "waiting" && (
         <span className="flex shrink-0 gap-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100">

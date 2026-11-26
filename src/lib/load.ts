@@ -1,19 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TASK_COLUMNS, type WorkspaceData } from "./types";
+import { GOAL_COLUMNS, PROJECT_COLUMNS, TASK_COLUMNS, type WorkspaceData } from "./types";
 
 /** Loads everything the app needs (open tasks only). Works with the server or the browser client. */
 export async function loadWorkspace(supabase: SupabaseClient): Promise<WorkspaceData> {
   const { data: workspaceId, error: bootError } = await supabase.rpc("bootstrap_workspace");
   if (bootError) throw new Error(bootError.message);
 
-  const [ws, domains, projects, people, peopleDomains, tasks] = await Promise.all([
-    supabase.from("workspaces").select("id, name, timezone, send_from_email").eq("id", workspaceId).single(),
-    supabase.from("domains").select("id, slug, name, emoji, sort_order").eq("workspace_id", workspaceId).order("sort_order"),
+  const [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone] = await Promise.all([
     supabase
-      .from("projects")
-      .select("id, domain_id, name, emoji, sort_order, archived_at")
-      .eq("workspace_id", workspaceId)
-      .order("sort_order"),
+      .from("workspaces")
+      .select("id, name, timezone, send_from_email, client_checklist, client_drive_enabled, client_drive_folder")
+      .eq("id", workspaceId)
+      .single(),
+    supabase.from("domains").select("id, slug, name, emoji, sort_order").eq("workspace_id", workspaceId).order("sort_order"),
+    supabase.from("projects").select(PROJECT_COLUMNS).eq("workspace_id", workspaceId).order("sort_order"),
     supabase.from("people").select("id, name, email, type, is_active").eq("workspace_id", workspaceId).order("created_at"),
     supabase.from("people_domains").select("person_id, domain_id").eq("workspace_id", workspaceId),
     supabase
@@ -22,10 +22,18 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
       .eq("workspace_id", workspaceId)
       .neq("status", "done")
       .order("sort_order"),
+    supabase.from("goals").select(GOAL_COLUMNS).eq("workspace_id", workspaceId).is("archived_at", null).order("sort_order"),
+    supabase.from("tags").select("id, name, color").eq("workspace_id", workspaceId).order("name"),
+    supabase.from("task_tags").select("task_id, tag_id").eq("workspace_id", workspaceId),
+    supabase.from("tasks").select("goal_id").eq("workspace_id", workspaceId).eq("status", "done").not("goal_id", "is", null),
   ]);
 
-  const firstError = [ws, domains, projects, people, peopleDomains, tasks].find((r) => r.error)?.error;
+  const all = [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone];
+  const firstError = all.find((r) => r.error)?.error;
   if (firstError) throw new Error(firstError.message);
+
+  const doneByGoal: Record<string, number> = {};
+  for (const row of (goalDone.data ?? []) as { goal_id: string }[]) doneByGoal[row.goal_id] = (doneByGoal[row.goal_id] ?? 0) + 1;
 
   return {
     workspace: ws.data!,
@@ -34,5 +42,9 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
     people: people.data ?? [],
     peopleDomains: peopleDomains.data ?? [],
     tasks: tasks.data ?? [],
+    goals: goals.data ?? [],
+    tags: tags.data ?? [],
+    taskTags: taskTags.data ?? [],
+    doneByGoal,
   } as WorkspaceData;
 }

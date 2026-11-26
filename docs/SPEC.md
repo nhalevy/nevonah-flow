@@ -194,3 +194,11 @@ Notifications · Todoist sync · SMS/WhatsApp sending · sending email directly 
 7. **Polish & deploy** — mobile testing, dark mode, deploy to Vercel, setup guide.
 
 Each stage ends with something I can open and try.
+
+## Upgrade Phase 1 (Nov 2026): folders, client folders, goals, tags, task colours
+- **Sub-folders:** one level only (`projects.parent_id`). Nevonah's "Clients" folder is the client hub (`is_client_hub`). "+ New client" creates a sub-folder there plus the starter checklist as tasks (first step This week, the rest Someday). The checklist template lives in Settings (`workspaces.client_checklist`). The Google Drive option is a placeholder only (`client_drive_enabled`, off).
+- **Boards:** columns are top-level folders. Sub-folders show inside their parent's column under small headers. Column and sub-folder names link to the folder page `/f/[id]`.
+- **Goals:** optional, per folder (`goals`), with a gentle nudge after 3. `tasks.goal_id`; progress = done / linked. A task that moves folder loses its goal (a DB trigger does the same).
+- **Tags:** one shared list with colours (`tags`, `task_tags`). Filter chips on boards (only tags used in that bucket) and in Search. Manage them in Settings.
+- **Task colour:** 8 colours or none (`tasks.color`). Shown as a left stripe plus a soft wash in every list.
+- **Migration:** `0003_folders_goals_tags.sql`. It copies all tables into the private `backup` schema first and only adds things.

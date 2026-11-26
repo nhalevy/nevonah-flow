@@ -7,7 +7,13 @@ import { loadWorkspace } from "./load";
 import { OpenTaskProvider } from "./open-task";
 import { effectiveWindow, nextOccurrence, todayIn, windowForDate, type Effective } from "./dates";
 import {
+  GOAL_COLUMNS,
+  PROJECT_COLUMNS,
   TASK_COLUMNS,
+  type Goal,
+  type Tag,
+  type TagColor,
+  type Workspace,
   type Domain,
   type Person,
   type PersonType,
@@ -31,9 +37,15 @@ type TaskPatch = Partial<
     | "follow_up_date"
     | "brief"
     | "repeat_rule"
+    | "color"
+    | "goal_id"
     | "sort_order"
     | "completed_at"
   >
+>;
+
+type WorkspacePatch = Partial<
+  Pick<Workspace, "send_from_email" | "client_checklist" | "client_drive_enabled" | "client_drive_folder">
 >;
 
 interface Store extends WorkspaceData {
@@ -47,6 +59,15 @@ interface Store extends WorkspaceData {
   effective: (task: Task) => Effective;
   peopleForDomain: (domainId: string, opts?: { includeInactive?: boolean }) => Person[];
   isOnMyPlate: (task: Task) => boolean;
+  goalById: Map<string, Goal>;
+  tagById: Map<string, Tag>;
+  tagsOfTask: (taskId: string) => Tag[];
+  /** Sub-folders of a folder (e.g. the clients inside Clients). */
+  childrenOf: (projectId: string) => Project[];
+  /** "Clients → Acme" for a sub-folder, just "Clients" for a top folder. */
+  folderLabel: (projectId: string) => string;
+  clientHub: Project | undefined;
+  goalProgress: (goalId: string) => { done: number; total: number };
   // actions
   addTask: (input: { title: string; projectId: string; workWindow?: WorkWindow }) => Promise<Task | null>;
   updateTask: (id: string, patch: TaskPatch) => Promise<void>;
@@ -59,11 +80,22 @@ interface Store extends WorkspaceData {
   addPerson: (input: { name: string; email?: string; type: PersonType; domainIds: string[] }) => Promise<Person | null>;
   updatePerson: (id: string, patch: Partial<Pick<Person, "name" | "email" | "type" | "is_active">>) => Promise<void>;
   setPersonDomains: (personId: string, domainIds: string[]) => Promise<void>;
-  updateWorkspace: (patch: { send_from_email: string | null }) => Promise<void>;
+  updateWorkspace: (patch: WorkspacePatch) => Promise<void>;
+  // folders, goals, tags
+  addClient: (name: string, emoji?: string) => Promise<Project | null>;
+  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "emoji">>) => Promise<void>;
+  addGoal: (projectId: string, title: string) => Promise<Goal | null>;
+  updateGoal: (id: string, patch: Partial<Pick<Goal, "title" | "emoji">>) => Promise<void>;
+  deleteGoal: (id: string) => Promise<void>;
+  createTag: (name: string, color: TagColor) => Promise<Tag | null>;
+  updateTag: (id: string, patch: Partial<Pick<Tag, "name" | "color">>) => Promise<void>;
+  deleteTag: (id: string) => Promise<void>;
+  setTaskTags: (taskId: string, tagIds: string[]) => Promise<void>;
   reload: () => Promise<void>;
 }
 
 const StoreContext = createContext<Store | null>(null);
+const NO_TAGS: Tag[] = [];
 
 export function useStore(): Store {
   const store = useContext(StoreContext);
@@ -76,9 +108,11 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   const [data, setData] = useState<WorkspaceData>(initial);
   const [today, setToday] = useState(() => todayIn(initial.workspace.timezone));
   const tasksRef = useRef(data.tasks);
+  const dataRef = useRef(data);
   useEffect(() => {
     tasksRef.current = data.tasks;
-  }, [data.tasks]);
+    dataRef.current = data;
+  }, [data]);
 
   // Roll over at midnight / when the tab comes back.
   useEffect(() => {
@@ -142,6 +176,51 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     [personById],
   );
 
+  const goalById = useMemo(() => new Map(data.goals.map((g) => [g.id, g])), [data.goals]);
+  const tagById = useMemo(() => new Map(data.tags.map((t) => [t.id, t])), [data.tags]);
+  const tagsByTask = useMemo(() => {
+    const m = new Map<string, Tag[]>();
+    for (const tt of data.taskTags) {
+      const tag = tagById.get(tt.tag_id);
+      if (!tag) continue;
+      const list = m.get(tt.task_id);
+      if (list) list.push(tag);
+      else m.set(tt.task_id, [tag]);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name));
+    return m;
+  }, [data.taskTags, tagById]);
+  const tagsOfTask = useCallback((taskId: string) => tagsByTask.get(taskId) ?? NO_TAGS, [tagsByTask]);
+
+  const childrenOf = useCallback(
+    (projectId: string) => data.projects.filter((p) => p.parent_id === projectId && !p.archived_at),
+    [data.projects],
+  );
+  const folderLabel = useCallback(
+    (projectId: string) => {
+      const p = projectById.get(projectId);
+      if (!p) return "";
+      const parent = p.parent_id ? projectById.get(p.parent_id) : undefined;
+      return parent ? `${parent.name} → ${p.name}` : p.name;
+    },
+    [projectById],
+  );
+  const clientHub = useMemo(() => data.projects.find((p) => p.is_client_hub && !p.archived_at), [data.projects]);
+
+  const goalProgress = useCallback(
+    (goalId: string) => {
+      const done = data.doneByGoal[goalId] ?? 0;
+      const open = data.tasks.filter((t) => t.goal_id === goalId && t.status !== "done").length;
+      return { done, total: done + open };
+    },
+    [data.doneByGoal, data.tasks],
+  );
+
+  const bumpGoal = useCallback((goalId: string | null, by: number) => {
+    if (!goalId) return;
+    setData((d) => ({ ...d, doneByGoal: { ...d.doneByGoal, [goalId]: Math.max(0, (d.doneByGoal[goalId] ?? 0) + by) } }));
+  }, []);
+
   // ── task mutations ──
   const patchLocal = useCallback((id: string, patch: TaskPatch) => {
     setData((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
@@ -149,6 +228,12 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
 
   const updateTask = useCallback(
     async (id: string, patch: TaskPatch) => {
+      // A goal belongs to one folder: moving the task drops the link (the database does the same).
+      if (patch.project_id && patch.goal_id === undefined) {
+        const task = tasksRef.current.find((t) => t.id === id);
+        const goal = task?.goal_id ? dataRef.current.goals.find((g) => g.id === task.goal_id) : undefined;
+        if (goal && goal.project_id !== patch.project_id) patch = { ...patch, goal_id: null };
+      }
       patchLocal(id, patch);
       const { error } = await supabase.from("tasks").update(patch).eq("id", id);
       if (error) fail(error.message);
@@ -191,6 +276,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       setData((d) => ({
         ...d,
         tasks: [...d.tasks.filter((t) => t.id !== snapshot.id && t.id !== createdId), snapshot],
+        taskTags: createdId ? d.taskTags.filter((tt) => tt.task_id !== createdId) : d.taskTags,
       }));
       const { id, ...fields } = snapshot;
       const { error } = await supabase
@@ -216,6 +302,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       if (!task) return;
       // Leaves the active lists right away.
       setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }));
+      bumpGoal(task.goal_id, 1);
       const { error } = await supabase
         .from("tasks")
         .update({ status: "done", completed_at: new Date().toISOString() })
@@ -234,6 +321,8 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
             title: task.title,
             brief: task.brief,
             repeat_rule: task.repeat_rule,
+            color: task.color,
+            goal_id: task.goal_id,
             due_date: nextDue,
             work_window: windowForDate(nextDue, today),
             window_set_on: today,
@@ -242,15 +331,32 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
           .select(TASK_COLUMNS)
           .single();
         if (repeatError) return fail(repeatError.message);
-        createdId = (row as Task).id;
-        setData((d) => ({ ...d, tasks: [...d.tasks, row as Task] }));
+        const next = row as Task;
+        createdId = next.id;
+        const tagIds = dataRef.current.taskTags.filter((tt) => tt.task_id === id).map((tt) => tt.tag_id);
+        setData((d) => ({
+          ...d,
+          tasks: [...d.tasks, next],
+          taskTags: [...d.taskTags, ...tagIds.map((tag_id) => ({ task_id: next.id, tag_id }))],
+        }));
+        if (tagIds.length) {
+          await supabase
+            .from("task_tags")
+            .insert(tagIds.map((tag_id) => ({ workspace_id: task.workspace_id, task_id: next.id, tag_id })));
+        }
       }
 
       toast(task.repeat_rule ? "✅ Done — the next one is scheduled" : "✅ Done", {
-        action: { label: "Undo", onClick: () => void restore(task, createdId) },
+        action: {
+          label: "Undo",
+          onClick: () => {
+            bumpGoal(task.goal_id, -1);
+            void restore(task, createdId);
+          },
+        },
       });
     },
-    [supabase, today, fail, restore],
+    [supabase, today, fail, restore, bumpGoal],
   );
 
   const doneForToday = useCallback(
@@ -291,7 +397,11 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   const deleteTask = useCallback(
     async (id: string) => {
       // The panel closes by itself once the task is gone.
-      setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }));
+      setData((d) => ({
+        ...d,
+        tasks: d.tasks.filter((t) => t.id !== id),
+        taskTags: d.taskTags.filter((tt) => tt.task_id !== id),
+      }));
       const { error } = await supabase.from("tasks").delete().eq("id", id);
       if (error) fail(error.message);
       else toast("Task deleted");
@@ -358,10 +468,173 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   );
 
   const updateWorkspace = useCallback(
-    async (patch: { send_from_email: string | null }) => {
+    async (patch: WorkspacePatch) => {
       setData((d) => ({ ...d, workspace: { ...d.workspace, ...patch } }));
       const { error } = await supabase.from("workspaces").update(patch).eq("id", data.workspace.id);
       if (error) fail(error.message);
+    },
+    [supabase, data.workspace.id, fail],
+  );
+
+  // ── folders ──
+  const addClient = useCallback(
+    async (name: string, emoji = "🗂️") => {
+      const hub = dataRef.current.projects.find((p) => p.is_client_hub && !p.archived_at);
+      if (!hub || !name.trim()) return null;
+      const { data: row, error } = await supabase
+        .from("projects")
+        .insert({
+          workspace_id: data.workspace.id,
+          domain_id: hub.domain_id,
+          parent_id: hub.id,
+          name: name.trim(),
+          emoji,
+          sort_order: Date.now() / 1000,
+        })
+        .select(PROJECT_COLUMNS)
+        .single();
+      if (error) {
+        fail(error.message);
+        return null;
+      }
+      const folder = row as Project;
+      setData((d) => ({ ...d, projects: [...d.projects, folder] }));
+
+      // Starter checklist: the first step this week, the rest someday.
+      const steps = dataRef.current.workspace.client_checklist.map((x) => x.trim()).filter(Boolean);
+      if (steps.length) {
+        const base = Date.now() / 1000;
+        const { data: rows, error: taskError } = await supabase
+          .from("tasks")
+          .insert(
+            steps.map((title, i) => ({
+              workspace_id: data.workspace.id,
+              project_id: folder.id,
+              assignee_id: me?.id ?? null,
+              title,
+              work_window: i === 0 ? "this_week" : "someday",
+              window_set_on: today,
+              sort_order: base + i,
+            })),
+          )
+          .select(TASK_COLUMNS);
+        if (taskError) fail(taskError.message);
+        else setData((d) => ({ ...d, tasks: [...d.tasks, ...((rows ?? []) as Task[])] }));
+      }
+      return folder;
+    },
+    [supabase, data.workspace.id, me, today, fail],
+  );
+
+  const updateProject = useCallback(
+    async (id: string, patch: Partial<Pick<Project, "name" | "emoji">>) => {
+      setData((d) => ({ ...d, projects: d.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+      const { error } = await supabase.from("projects").update(patch).eq("id", id);
+      if (error) fail(error.message);
+    },
+    [supabase, fail],
+  );
+
+  // ── goals ──
+  const addGoal = useCallback(
+    async (projectId: string, title: string) => {
+      const { data: row, error } = await supabase
+        .from("goals")
+        .insert({ workspace_id: data.workspace.id, project_id: projectId, title: title.trim(), sort_order: Date.now() / 1000 })
+        .select(GOAL_COLUMNS)
+        .single();
+      if (error) {
+        fail(error.message);
+        return null;
+      }
+      setData((d) => ({ ...d, goals: [...d.goals, row as Goal] }));
+      return row as Goal;
+    },
+    [supabase, data.workspace.id, fail],
+  );
+
+  const updateGoal = useCallback(
+    async (id: string, patch: Partial<Pick<Goal, "title" | "emoji">>) => {
+      setData((d) => ({ ...d, goals: d.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
+      const { error } = await supabase.from("goals").update(patch).eq("id", id);
+      if (error) fail(error.message);
+    },
+    [supabase, fail],
+  );
+
+  const deleteGoal = useCallback(
+    async (id: string) => {
+      // Tasks stay; they just lose the goal link.
+      setData((d) => ({
+        ...d,
+        goals: d.goals.filter((g) => g.id !== id),
+        tasks: d.tasks.map((t) => (t.goal_id === id ? { ...t, goal_id: null } : t)),
+      }));
+      const { error } = await supabase.from("goals").delete().eq("id", id);
+      if (error) fail(error.message);
+    },
+    [supabase, fail],
+  );
+
+  // ── tags ──
+  const createTag = useCallback(
+    async (name: string, color: TagColor) => {
+      const clean = name.trim().replace(/^#/, "");
+      if (!clean) return null;
+      const existing = dataRef.current.tags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+      if (existing) return existing;
+      const { data: row, error } = await supabase
+        .from("tags")
+        .insert({ workspace_id: data.workspace.id, name: clean, color })
+        .select("id, name, color")
+        .single();
+      if (error) {
+        fail(error.message);
+        return null;
+      }
+      setData((d) => ({ ...d, tags: [...d.tags, row as Tag].sort((a, b) => a.name.localeCompare(b.name)) }));
+      return row as Tag;
+    },
+    [supabase, data.workspace.id, fail],
+  );
+
+  const updateTag = useCallback(
+    async (id: string, patch: Partial<Pick<Tag, "name" | "color">>) => {
+      setData((d) => ({ ...d, tags: d.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+      const { error } = await supabase.from("tags").update(patch).eq("id", id);
+      if (error) fail(error.message);
+    },
+    [supabase, fail],
+  );
+
+  const deleteTag = useCallback(
+    async (id: string) => {
+      setData((d) => ({ ...d, tags: d.tags.filter((t) => t.id !== id), taskTags: d.taskTags.filter((tt) => tt.tag_id !== id) }));
+      const { error } = await supabase.from("tags").delete().eq("id", id);
+      if (error) fail(error.message);
+    },
+    [supabase, fail],
+  );
+
+  const setTaskTags = useCallback(
+    async (taskId: string, tagIds: string[]) => {
+      const current = dataRef.current.taskTags.filter((tt) => tt.task_id === taskId).map((tt) => tt.tag_id);
+      const add = tagIds.filter((id) => !current.includes(id));
+      const remove = current.filter((id) => !tagIds.includes(id));
+      setData((d) => ({
+        ...d,
+        taskTags: [...d.taskTags.filter((tt) => tt.task_id !== taskId), ...tagIds.map((tag_id) => ({ task_id: taskId, tag_id }))],
+      }));
+      if (remove.length) {
+        const { error } = await supabase.from("task_tags").delete().eq("task_id", taskId).in("tag_id", remove);
+        if (error) return fail(error.message);
+      }
+      if (add.length) {
+        const { error } = await supabase
+          .from("task_tags")
+          .insert(add.map((tag_id) => ({ workspace_id: data.workspace.id, task_id: taskId, tag_id })));
+        if (error) fail(error.message);
+      }
     },
     [supabase, data.workspace.id, fail],
   );
@@ -377,6 +650,22 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     effective,
     peopleForDomain,
     isOnMyPlate,
+    goalById,
+    tagById,
+    tagsOfTask,
+    childrenOf,
+    folderLabel,
+    clientHub,
+    goalProgress,
+    addClient,
+    updateProject,
+    addGoal,
+    updateGoal,
+    deleteGoal,
+    createTag,
+    updateTag,
+    deleteTag,
+    setTaskTags,
     addTask,
     updateTask,
     setWindow,

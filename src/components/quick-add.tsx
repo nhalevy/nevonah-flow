@@ -6,6 +6,7 @@ import { useOpenTask } from "@/lib/open-task";
 import { BUCKET_STYLE } from "@/lib/buckets";
 import { cn } from "@/lib/utils";
 import { NEW_TASK_TITLE } from "@/lib/types";
+import { folderOptionLabel, orderedFolders } from "@/lib/folders";
 
 /** Type a name, press Enter. Bucket + project are small optional pickers. Press "N" anywhere to focus. */
 export function QuickAdd({ domainId, onDomainChange }: { domainId: string; onDomainChange: (id: string) => void }) {
@@ -15,7 +16,8 @@ export function QuickAdd({ domainId, onDomainChange }: { domainId: string; onDom
   const [projectId, setProjectId] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const bucketProjects = projects.filter((p) => p.domain_id === domainId && !p.archived_at);
+  const folders = orderedFolders(projects, domainId);
+  const bucketProjects = folders.map((x) => x.folder);
   const effectiveProject = bucketProjects.some((p) => p.id === projectId) ? projectId : (bucketProjects[0]?.id ?? "");
 
   useEffect(() => {
@@ -112,9 +114,9 @@ export function QuickAdd({ domainId, onDomainChange }: { domainId: string; onDom
             onChange={(e) => setProjectId(e.target.value)}
             className="h-7 rounded-full bg-accent px-2.5 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {bucketProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.emoji} {p.name}
+            {folders.map(({ folder, depth }) => (
+              <option key={folder.id} value={folder.id}>
+                {folderOptionLabel(folder, depth)}
               </option>
             ))}
           </select>

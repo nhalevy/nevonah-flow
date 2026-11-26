@@ -6,6 +6,8 @@ import { prefetchExtras } from "@/lib/task-extras";
 import { BUCKET_STYLE } from "@/lib/buckets";
 import { formatShortDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { taskColorClass, taskColorStyle } from "@/lib/colors";
+import { TagPills } from "./task-bits";
 import type { Person, Task } from "@/lib/types";
 import { Avatar } from "./avatar";
 import { CheckButton } from "./task-row";
@@ -65,7 +67,7 @@ export function OthersView() {
 }
 
 function OtherRow({ task }: { task: Task }) {
-  const { domainOfTask, projectById, backToMe, today } = useStore();
+  const { domainOfTask, projectById, backToMe, today, tagsOfTask } = useStore();
   const openTask = useOpenTask();
   const domain = domainOfTask(task);
   const project = projectById.get(task.project_id);
@@ -73,7 +75,10 @@ function OtherRow({ task }: { task: Task }) {
   const followUpDue = task.follow_up_date && task.follow_up_date <= today;
 
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-accent/60">
+    <div
+      style={taskColorStyle(task.color)}
+      className={cn("flex flex-wrap items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-accent/60", task.color && taskColorClass)}
+    >
       <span className="pt-0.5">
         <CheckButton task={task} />
       </span>
@@ -97,6 +102,7 @@ function OtherRow({ task }: { task: Task }) {
               · Follow up {formatShortDate(task.follow_up_date, today)}
             </span>
           )}
+          <TagPills tags={tagsOfTask(task.id)} />
         </span>
       </button>
       {task.status === "waiting" && (

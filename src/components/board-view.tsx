@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { NEW_TASK_TITLE, STATUS_LABEL, WINDOW_LABEL, type Project, type Task } from "@/lib/types";
 import { Avatar } from "./avatar";
 import { CheckButton } from "./task-row";
+import { NewClientButton, TagPills } from "./task-bits";
+import { COLOR_HEX, taskColorStyle } from "@/lib/colors";
 
 type Filter = "all" | "today" | "tomorrow" | "this_week" | "waiting" | "ai";
 const FILTERS: { id: Filter; label: string }[] = [
@@ -23,8 +25,9 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function BoardView({ slug }: { slug: string }) {
-  const { domains, projects, tasks, domainOfTask, effective, personById } = useStore();
+  const { domains, projects, tasks, domainOfTask, effective, personById, tags, taskTags, childrenOf } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const domain = domains.find((d) => d.slug === slug);
 
   if (!domain) {
@@ -38,10 +41,22 @@ export function BoardView({ slug }: { slug: string }) {
   }
 
   const style = BUCKET_STYLE[domain.slug];
-  const columns = projects.filter((p) => p.domain_id === domain.id && !p.archived_at);
+  // Top-level folders are the columns; sub-folders (clients) sit inside their parent's column.
+  const columns = projects.filter((p) => p.domain_id === domain.id && !p.archived_at && !p.parent_id);
   const open = tasks.filter((t) => t.status !== "done" && domainOfTask(t)?.id === domain.id);
 
+  // Only offer tags that are actually used in this bucket.
+  const openIds = new Set(open.map((t) => t.id));
+  const tagIdsHere = new Set(taskTags.filter((tt) => openIds.has(tt.task_id)).map((tt) => tt.tag_id));
+  const tagsHere = tags.filter((t) => tagIdsHere.has(t.id));
+  const activeTag = tagFilter && tagIdsHere.has(tagFilter) ? tagFilter : null;
+  const tagged = activeTag ? new Set(taskTags.filter((tt) => tt.tag_id === activeTag).map((tt) => tt.task_id)) : null;
+
+  const sortTasks = (list: Task[]) =>
+    list.sort((a, b) => rank(effective(a)) - rank(effective(b)) || a.sort_order - b.sort_order);
+
   const passes = (t: Task) => {
+    if (tagged && !tagged.has(t.id)) return false;
     const e = effective(t);
     switch (filter) {
       case "all":
@@ -112,16 +127,45 @@ export function BoardView({ slug }: { slug: string }) {
         ))}
       </div>
 
+      {tagsHere.length > 0 && (
+        <div role="group" aria-label="Filter by tag" className="-mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Tags:</span>
+          {tagsHere.map((t) => {
+            const on = activeTag === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setTagFilter(on ? null : t.id)}
+                style={on ? { backgroundColor: COLOR_HEX[t.color], color: "white" } : undefined}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+                  !on && "bg-card text-secondary-foreground shadow-[inset_0_0_0_1px_var(--input)] hover:bg-accent",
+                )}
+              >
+                {!on && <span className="size-2 rounded-full" style={{ backgroundColor: COLOR_HEX[t.color] }} aria-hidden="true" />}#{t.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(270px,1fr))]">
-        {columns.map((p) => (
-          <Column
-            key={p.id}
-            project={p}
-            tasks={open
-              .filter((t) => t.project_id === p.id && passes(t))
-              .sort((a, b) => rank(effective(a)) - rank(effective(b)) || a.sort_order - b.sort_order)}
-          />
-        ))}
+        {columns.map((p) => {
+          const showEmpty = filter === "all" && !activeTag;
+          const subs = childrenOf(p.id)
+            .map((c) => ({ folder: c, tasks: sortTasks(open.filter((t) => t.project_id === c.id && passes(t))) }))
+            .filter((g) => showEmpty || g.tasks.length > 0);
+          return (
+            <Column
+              key={p.id}
+              project={p}
+              tasks={sortTasks(open.filter((t) => t.project_id === p.id && passes(t)))}
+              subs={subs}
+            />
+          );
+        })}
       </div>
     </main>
   );
@@ -131,7 +175,7 @@ function rank(e: Effective) {
   return EFFECTIVE_RANK[e];
 }
 
-function Column({ project, tasks }: { project: Project; tasks: Task[] }) {
+function Column({ project, tasks, subs }: { project: Project; tasks: Task[]; subs: { folder: Project; tasks: Task[] }[] }) {
   const { addTask } = useStore();
   const openTask = useOpenTask();
   const [adding, setAdding] = useState(false);
@@ -157,14 +201,35 @@ function Column({ project, tasks }: { project: Project; tasks: Task[] }) {
   return (
     <section aria-label={project.name} className="flex flex-col gap-2 rounded-[20px] bg-secondary p-3">
       <div className="flex items-center gap-2 px-1.5 pt-1 pb-1.5">
-        <span aria-hidden="true">{project.emoji}</span>
-        <h2 className="text-sm font-bold">{project.name}</h2>
-        <span className="ml-auto text-xs font-semibold text-muted-foreground">{tasks.length}</span>
+        <Link href={`/f/${project.id}`} className="flex min-w-0 items-center gap-2 rounded-lg hover:underline" title="Open folder: goals and all tasks">
+          <span aria-hidden="true">{project.emoji}</span>
+          <h2 className="truncate text-sm font-bold">{project.name}</h2>
+        </Link>
+        <span className="ml-auto text-xs font-semibold text-muted-foreground">
+          {tasks.length + subs.reduce((n, g) => n + g.tasks.length, 0)}
+        </span>
+        {project.is_client_hub && <NewClientButton />}
       </div>
       {tasks.map((t) => (
         <Card key={t.id} task={t} />
       ))}
-      {tasks.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">Nothing here ✨</p>}
+      {tasks.length === 0 && subs.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">Nothing here ✨</p>}
+      {subs.map(({ folder, tasks: list }) => (
+        <div key={folder.id} className="flex flex-col gap-2 pt-1.5">
+          <Link
+            href={`/f/${folder.id}`}
+            className="flex items-center gap-1.5 px-1.5 text-xs font-bold text-secondary-foreground hover:text-foreground hover:underline"
+          >
+            <span aria-hidden="true">{folder.emoji}</span>
+            {folder.name}
+            <span className="font-semibold text-muted-foreground">· {list.length}</span>
+          </Link>
+          {list.map((t) => (
+            <Card key={t.id} task={t} />
+          ))}
+          {list.length === 0 && <p className="px-2 text-xs text-muted-foreground">Nothing here ✨</p>}
+        </div>
+      ))}
       {adding ? (
         <form onSubmit={submit} className="flex flex-col gap-2 rounded-[14px] bg-card p-2.5">
           <label htmlFor={`add-${project.id}`} className="sr-only">
@@ -210,7 +275,7 @@ function Column({ project, tasks }: { project: Project; tasks: Task[] }) {
 }
 
 function Card({ task }: { task: Task }) {
-  const { effective, personById, today, domainOfTask } = useStore();
+  const { effective, personById, today, domainOfTask, tagsOfTask } = useStore();
   const openTask = useOpenTask();
   const e = effective(task);
   const style = BUCKET_STYLE[domainOfTask(task)?.slug ?? "personal"];
@@ -232,7 +297,15 @@ function Card({ task }: { task: Task }) {
     );
 
   return (
-    <article className="flex flex-col gap-2.5 rounded-[14px] bg-card p-3 shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+    <article
+      style={taskColorStyle(task.color)}
+      className={cn(
+        "flex flex-col gap-2.5 rounded-[14px] p-3",
+        task.color
+          ? "bg-[color-mix(in_srgb,var(--task-c)_10%,var(--card))] pl-4 shadow-[inset_5px_0_0_var(--task-c),0_1px_2px_rgba(35,33,43,.05)]"
+          : "bg-card shadow-[0_1px_2px_rgba(35,33,43,.05)]",
+      )}
+    >
       <div className="flex items-start gap-2.5">
         <span className="pt-px">
           <CheckButton task={task} />
@@ -259,6 +332,7 @@ function Card({ task }: { task: Task }) {
         {task.repeat_rule && <span className="text-[11px] text-muted-foreground" title="Repeats">↻</span>}
         <Avatar person={assignee} className="ml-auto size-[22px] text-[9px]" />
       </div>
+      <TagPills tags={tagsOfTask(task.id)} className="pl-[30px]" />
     </article>
   );
 }

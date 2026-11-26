@@ -23,6 +23,8 @@ import {
 } from "@/lib/types";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CheckButton, MoonButton, WaitButton } from "./task-row";
+import { ColorDots, TaskTagsField } from "./task-bits";
+import { folderOptionLabel, orderedFolders } from "@/lib/folders";
 
 export const BRIEF_TEMPLATE = `🎯 Success looks like:
 💡 Why it matters:
@@ -170,7 +172,10 @@ function PanelBody({ task }: { task: Task }) {
     workspace,
     today,
     me,
+    goals,
+    goalProgress,
   } = useStore();
+  const folderGoals = goals.filter((g) => g.project_id === task.project_id);
   const domain = domainOfTask(task);
   const style = BUCKET_STYLE[domain?.slug ?? "personal"];
   const assignee = task.assignee_id ? personById.get(task.assignee_id) : undefined;
@@ -267,7 +272,7 @@ function PanelBody({ task }: { task: Task }) {
 
       <div className="grid grid-cols-[104px_minmax(0,1fr)] items-center gap-x-3 gap-y-3.5 text-sm">
         <label htmlFor="task-project" className="text-[13px] text-muted-foreground">
-          Bucket
+          Folder
         </label>
         <select
           id="task-project"
@@ -277,13 +282,11 @@ function PanelBody({ task }: { task: Task }) {
         >
           {domains.map((d) => (
             <optgroup key={d.id} label={`${d.emoji} ${d.name}`}>
-              {projects
-                .filter((p) => p.domain_id === d.id && !p.archived_at)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.emoji} {p.name}
-                  </option>
-                ))}
+              {orderedFolders(projects, d.id).map(({ folder, depth }) => (
+                <option key={folder.id} value={folder.id}>
+                  {folderOptionLabel(folder, depth)}
+                </option>
+              ))}
             </optgroup>
           ))}
         </select>
@@ -409,6 +412,36 @@ function PanelBody({ task }: { task: Task }) {
             />
           </>
         )}
+
+        {folderGoals.length > 0 && (
+          <>
+            <label htmlFor="task-goal" className="text-[13px] text-muted-foreground">
+              Goal
+            </label>
+            <select
+              id="task-goal"
+              value={task.goal_id ?? ""}
+              onChange={(e) => updateTask(task.id, { goal_id: e.target.value || null })}
+              className={cn(fieldBox, "justify-self-start")}
+            >
+              <option value="">No goal</option>
+              {folderGoals.map((g) => {
+                const { done, total } = goalProgress(g.id);
+                return (
+                  <option key={g.id} value={g.id}>
+                    {g.emoji} {g.title} ({done}/{total})
+                  </option>
+                );
+              })}
+            </select>
+          </>
+        )}
+
+        <span className="text-[13px] text-muted-foreground">Tags</span>
+        <TaskTagsField task={task} />
+
+        <span className="text-[13px] text-muted-foreground">Colour</span>
+        <ColorDots value={task.color} onChange={(c) => updateTask(task.id, { color: c })} />
       </div>
 
       {delegated && (

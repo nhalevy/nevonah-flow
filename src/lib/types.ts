@@ -3,12 +3,17 @@ export type WorkWindow = "today" | "tomorrow" | "this_week" | "next_week" | "som
 export type RepeatRule = "daily" | "weekly" | "biweekly" | "monthly";
 export type PersonType = "me" | "person" | "org" | "ai";
 export type BucketSlug = "personal" | "nevonah" | "tmr";
+export type TaskColor = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+export type TagColor = TaskColor | "gray";
 
 export interface Workspace {
   id: string;
   name: string;
   timezone: string;
   send_from_email: string | null;
+  client_checklist: string[];
+  client_drive_enabled: boolean;
+  client_drive_folder: string | null;
 }
 
 export interface Domain {
@@ -26,6 +31,30 @@ export interface Project {
   emoji: string;
   sort_order: number;
   archived_at: string | null;
+  /** Set on a sub-folder (e.g. a client inside Nevonah → Clients). Only one level deep. */
+  parent_id: string | null;
+  /** The folder where "+ New client" puts new client folders. */
+  is_client_hub: boolean;
+}
+
+export interface Goal {
+  id: string;
+  project_id: string;
+  title: string;
+  emoji: string;
+  sort_order: number;
+  archived_at: string | null;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  color: TagColor;
+}
+
+export interface TaskTag {
+  task_id: string;
+  tag_id: string;
 }
 
 export interface Person {
@@ -55,6 +84,8 @@ export interface Task {
   follow_up_date: string | null;
   brief: string | null;
   repeat_rule: RepeatRule | null;
+  color: TaskColor | null;
+  goal_id: string | null;
   sort_order: number;
   completed_at: string | null;
   created_at: string;
@@ -84,13 +115,18 @@ export interface WorkspaceData {
   people: Person[];
   peopleDomains: PersonDomain[];
   tasks: Task[];
+  goals: Goal[];
+  tags: Tag[];
+  taskTags: TaskTag[];
+  /** Finished tasks per goal (finished tasks aren't loaded, so we keep just the count). */
+  doneByGoal: Record<string, number>;
 }
 
 /** Placeholder name for a task created straight into the details panel; the panel selects it so you can type over it. */
 export const NEW_TASK_TITLE = "New task";
 
 export const TASK_COLUMNS =
-  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, sort_order, completed_at, created_at, updated_at";
+  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, sort_order, completed_at, created_at, updated_at";
 
 export const STATUS_LABEL: Record<Status, string> = {
   not_started: "Not started",
@@ -114,3 +150,6 @@ export const REPEAT_LABEL: Record<RepeatRule, string> = {
   biweekly: "Every 2 weeks",
   monthly: "Every month",
 };
+
+export const PROJECT_COLUMNS = "id, domain_id, name, emoji, sort_order, archived_at, parent_id, is_client_hub";
+export const GOAL_COLUMNS = "id, project_id, title, emoji, sort_order, archived_at";
