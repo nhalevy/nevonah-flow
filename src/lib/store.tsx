@@ -499,7 +499,9 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
           parent_id: hub.id,
           name: name.trim(),
           emoji,
-          sort_order: Date.now() / 1000,
+          // projects.sort_order is an integer column: place after the hub's existing sub-folders.
+          sort_order:
+            dataRef.current.projects.filter((p) => p.parent_id === hub.id).reduce((m, p) => Math.max(m, p.sort_order ?? 0), 0) + 1,
         })
         .select(PROJECT_COLUMNS)
         .single();
