@@ -16,7 +16,7 @@ const GOAL_NUDGE = 3;
 
 /** One folder (or client folder): its goals with progress, its sub-folders, and its tasks. */
 export function FolderView({ id }: { id: string }) {
-  const { projectById, domainById, childrenOf, goals, tasks, effective, updateProject, addTask, updateTask } = useStore();
+  const { projectById, domainById, childrenOf, goals, tasks, effective, updateProject, addTask, updateTask, clientHub } = useStore();
   const openTask = useOpenTask();
   const folder = projectById.get(id);
   const [goalFilter, setGoalFilter] = useState<string | null>(null);
@@ -37,6 +37,7 @@ export function FolderView({ id }: { id: string }) {
   const parent = folder.parent_id ? projectById.get(folder.parent_id) : undefined;
   const style = BUCKET_STYLE[domain?.slug ?? "personal"];
   const subs = childrenOf(folder.id);
+  const isHub = clientHub?.id === folder.id;
   const folderGoals = goals.filter((g) => g.project_id === folder.id);
   const activeGoal = goalFilter && folderGoals.some((g) => g.id === goalFilter) ? goalFilter : null;
 
@@ -101,13 +102,13 @@ export function FolderView({ id }: { id: string }) {
 
       <GoalsSection folderId={folder.id} goals={folderGoals} activeGoal={activeGoal} onPick={setGoalFilter} solid={style.solid} />
 
-      {(subs.length > 0 || folder.is_client_hub) && (
+      {(subs.length > 0 || isHub) && (
         <section aria-labelledby="subs-h" className="flex flex-col gap-2.5">
           <div className="flex items-center">
             <h2 id="subs-h" className="text-xs font-bold tracking-[0.08em] text-muted-foreground">
-              {folder.is_client_hub ? "CLIENTS" : "FOLDERS"}
+              {isHub ? "CLIENTS" : "FOLDERS"}
             </h2>
-            {folder.is_client_hub && <NewClientButton className="ml-auto bg-card" />}
+            {isHub && <NewClientButton className="ml-auto bg-card" />}
           </div>
           {subs.length === 0 && <p className="text-[13px] text-muted-foreground">No clients yet. Add your first one ↑</p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

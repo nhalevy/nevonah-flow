@@ -176,7 +176,7 @@ function rank(e: Effective) {
 }
 
 function Column({ project, tasks, subs }: { project: Project; tasks: Task[]; subs: { folder: Project; tasks: Task[] }[] }) {
-  const { addTask } = useStore();
+  const { addTask, clientHub } = useStore();
   const openTask = useOpenTask();
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
@@ -208,7 +208,7 @@ function Column({ project, tasks, subs }: { project: Project; tasks: Task[]; sub
         <span className="ml-auto text-xs font-semibold text-muted-foreground">
           {tasks.length + subs.reduce((n, g) => n + g.tasks.length, 0)}
         </span>
-        {project.is_client_hub && <NewClientButton />}
+        {clientHub?.id === project.id && <NewClientButton className="bg-card" />}
       </div>
       {tasks.map((t) => (
         <Card key={t.id} task={t} />

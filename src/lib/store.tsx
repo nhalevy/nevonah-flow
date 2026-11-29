@@ -97,6 +97,15 @@ interface Store extends WorkspaceData {
 const StoreContext = createContext<Store | null>(null);
 const NO_TAGS: Tag[] = [];
 
+function findClientHub(projects: Project[], domains: Domain[]) {
+  const live = projects.filter((p) => !p.archived_at && !p.parent_id);
+  const nevonah = domains.find((d) => d.slug === "nevonah");
+  return (
+    live.find((p) => p.is_client_hub) ??
+    live.find((p) => p.domain_id === nevonah?.id && p.name.trim().toLowerCase() === "clients")
+  );
+}
+
 export function useStore(): Store {
   const store = useContext(StoreContext);
   if (!store) throw new Error("useStore must be used inside <StoreProvider>");
@@ -205,7 +214,8 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     },
     [projectById],
   );
-  const clientHub = useMemo(() => data.projects.find((p) => p.is_client_hub && !p.archived_at), [data.projects]);
+  // The folder where new client folders go: the flagged one, or else Nevonah's top-level "Clients" folder.
+  const clientHub = useMemo(() => findClientHub(data.projects, data.domains), [data.projects, data.domains]);
 
   const goalProgress = useCallback(
     (goalId: string) => {
@@ -479,7 +489,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   // ── folders ──
   const addClient = useCallback(
     async (name: string, emoji = "🗂️") => {
-      const hub = dataRef.current.projects.find((p) => p.is_client_hub && !p.archived_at);
+      const hub = findClientHub(dataRef.current.projects, dataRef.current.domains);
       if (!hub || !name.trim()) return null;
       const { data: row, error } = await supabase
         .from("projects")
