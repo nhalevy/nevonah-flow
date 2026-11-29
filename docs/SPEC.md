@@ -219,3 +219,10 @@ Each stage ends with something I can open and try.
 - Manual time: "45m", "1h30", "1:30", "1.5h", "10:00-11:15", "9am-1pm" plus a date. Every entry is editable (date, length, note, billable) or deletable.
 - Billable: `projects.billable_default` (switch on the folder page; client folders copy Clients), `tasks.billable` (null = follow folder), entries copy the task's value when recorded.
 - Timesheet (/timesheet): date presets + custom range, person, bucket, folder (a parent includes its client folders), billable. Grouped by bucket with subtotals; totals in h:mm and decimal hours; CSV export with BOM (Excel/Sheets, Hebrew safe).
+
+## Phase 4 — Review
+
+- `task_events` log written by a database trigger on tasks: created, completed, rescheduled (work window / window day / due date changed on an open task), inbox_received, inbox_accepted, sent_back. Each row keeps the task's folder, assignee, goal and title at that moment. History backfilled for created / completed / inbox_received; rescheduled and accepted count from Phase 4 on.
+- /review: presets Today, This week, This month, Last 7, Last 30, Custom. Filters: bucket, folder (parent includes client folders), goal, tag, person (assignee for tasks, logger for time).
+- Big numbers (completed, new, rescheduled, 🗓 Day passed, time + billable, inbox received/accepted), completed-per-day chart (per week past 35 days), time by bucket (billable / not), goal progress, and lists: Day passed, Due in this range, Completed, New. Open tasks open the panel and have one-tap Today / Tomorrow / This week / Next week.
+- Phone: the last tab is now "⋯ More" → Settings, which links to Review, Timesheet, Search and People.

@@ -34,6 +34,22 @@ export function SettingsView() {
     <main className="flex max-w-2xl flex-col gap-6 px-4 pt-6 pb-10 md:px-8 md:pt-9 md:pl-4">
       <h1 className="text-2xl font-bold tracking-tight">⚙️ Settings</h1>
 
+      {/* On the phone the bottom bar is full: these pages live here. */}
+      <nav aria-label="More pages" className="grid grid-cols-2 gap-2 md:hidden">
+        <Link href="/review" className="rounded-[20px] bg-card p-4 text-sm font-semibold shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+          🔍 Review
+        </Link>
+        <Link href="/timesheet" className="rounded-[20px] bg-card p-4 text-sm font-semibold shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+          ⏱ Timesheet
+        </Link>
+        <Link href="/search" className="rounded-[20px] bg-card p-4 text-sm font-semibold shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+          🔎 Search
+        </Link>
+        <Link href="/people" className="rounded-[20px] bg-card p-4 text-sm font-semibold shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+          👥 People
+        </Link>
+      </nav>
+
       <section className={card}>
         <label htmlFor="send-from" className="text-sm font-bold">
           📧 Send briefs from

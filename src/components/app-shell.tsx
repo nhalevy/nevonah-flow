@@ -93,6 +93,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavLink href="/search" active={pathname === "/search"}>
           🔎 Search
         </NavLink>
+        <NavLink href="/review" active={pathname === "/review"}>
+          🔍 Review
+        </NavLink>
         <NavLink href="/timesheet" active={pathname === "/timesheet"}>
           ⏱ Timesheet
         </NavLink>
@@ -127,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           { href: "/inbox", icon: "📥", label: "Inbox", active: pathname === "/inbox", badge: inbox.length },
           { href: "/b/personal", icon: "🗂", label: "Boards", active: pathname.startsWith("/b/") },
           { href: "/others", icon: "🤝", label: "Others", active: pathname === "/others" },
-          { href: "/people", icon: "👥", label: "People", active: pathname === "/people" || pathname === "/settings" },
+          { href: "/settings", icon: "⋯", label: "More", active: ["/people", "/settings", "/review", "/timesheet", "/search"].includes(pathname) },
         ].map((item) => (
           <Link
             key={item.href}
