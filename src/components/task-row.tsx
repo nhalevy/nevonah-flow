@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { STATUS_LABEL, WINDOW_LABEL, type Task } from "@/lib/types";
 import { taskColorClass, taskColorStyle } from "@/lib/colors";
 import { TagPills } from "./task-bits";
+import { RunningDot } from "./time-bits";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Avatar } from "./avatar";
 import { WaitPicker } from "./wait-picker";
@@ -107,6 +108,7 @@ export function TaskRow({ task, showProject = true, showWindow = true }: { task:
       >
         <span dir="auto" className="text-sm font-semibold leading-snug">
           {task.title}
+          <RunningDot taskId={task.id} />
         </span>
         {(meta.length > 0 || tags.length > 0) && (
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">

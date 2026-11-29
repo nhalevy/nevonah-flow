@@ -98,6 +98,29 @@ export function FolderView({ id }: { id: string }) {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           className="min-w-0 flex-1 rounded-lg bg-transparent text-2xl font-bold tracking-tight outline-none focus-visible:bg-card"
         />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={folder.billable_default}
+          onClick={() => updateProject(folder.id, { billable_default: !folder.billable_default })}
+          title="Tasks here count as billable unless a task says otherwise"
+          className={cn(
+            "flex shrink-0 items-center gap-2 rounded-full py-1.5 pr-3 pl-1.5 text-xs font-semibold",
+            folder.billable_default ? "bg-[#dff3e4] text-[#1f6b37]" : "bg-card text-muted-foreground shadow-[inset_0_0_0_1px_var(--input)]",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex h-5 w-9 items-center rounded-full p-0.5 transition-colors",
+              folder.billable_default ? "justify-end bg-[#2f9e55]" : "justify-start bg-muted",
+            )}
+          >
+            <span className="size-4 rounded-full bg-white shadow" />
+          </span>
+          💵 <span className="hidden sm:inline">Billable by default</span>
+          <span className="sm:hidden">Billable</span>
+        </button>
       </header>
 
       <GoalsSection folderId={folder.id} goals={folderGoals} activeGoal={activeGoal} onPick={setGoalFilter} solid={style.solid} />

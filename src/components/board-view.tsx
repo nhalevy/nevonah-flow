@@ -12,6 +12,7 @@ import { NEW_TASK_TITLE, STATUS_LABEL, WINDOW_LABEL, type Project, type Task } f
 import { Avatar } from "./avatar";
 import { CheckButton } from "./task-row";
 import { NewClientButton, TagPills } from "./task-bits";
+import { RunningDot } from "./time-bits";
 import { COLOR_HEX, taskColorStyle } from "@/lib/colors";
 
 type Filter = "all" | "today" | "tomorrow" | "this_week" | "waiting" | "ai";
@@ -319,6 +320,7 @@ function Card({ task }: { task: Task }) {
           className="min-w-0 flex-1 text-left text-sm leading-snug font-semibold focus-visible:outline-none"
         >
           {task.title}
+          <RunningDot taskId={task.id} />
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 pl-[30px]">

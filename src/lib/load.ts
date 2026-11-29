@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GOAL_COLUMNS, PROJECT_COLUMNS, TASK_COLUMNS, type Task, type WorkspaceData } from "./types";
+import { GOAL_COLUMNS, PROJECT_COLUMNS, TASK_COLUMNS, TIME_COLUMNS, type Task, type TimeEntry, type WorkspaceData } from "./types";
 
 /** Inbox and sent-back tasks are kept apart so they never show up on Home, boards or search. */
 export function splitInbox(all: Task[]) {
@@ -15,7 +15,7 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
   const { data: workspaceId, error: bootError } = await supabase.rpc("bootstrap_workspace");
   if (bootError) throw new Error(bootError.message);
 
-  const [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone] = await Promise.all([
+  const [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone, running] = await Promise.all([
     supabase
       .from("workspaces")
       .select("id, name, timezone, send_from_email, client_checklist, client_drive_enabled, client_drive_folder")
@@ -35,12 +35,14 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
     supabase.from("tags").select("id, name, color").eq("workspace_id", workspaceId).order("name"),
     supabase.from("task_tags").select("task_id, tag_id").eq("workspace_id", workspaceId),
     supabase.from("tasks").select("goal_id").eq("workspace_id", workspaceId).eq("status", "done").not("goal_id", "is", null),
+    supabase.from("time_entries").select(TIME_COLUMNS).eq("workspace_id", workspaceId).eq("running", true),
   ]);
 
-  const all = [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone];
+  const all = [ws, domains, projects, people, peopleDomains, tasks, goals, tags, taskTags, goalDone, running];
   const firstError = all.find((r) => r.error)?.error;
   if (firstError) throw new Error(firstError.message);
 
+  const meId = ((people.data ?? []) as { id: string; type: string }[]).find((p) => p.type === "me")?.id;
   const doneByGoal: Record<string, number> = {};
   for (const row of (goalDone.data ?? []) as { goal_id: string }[]) doneByGoal[row.goal_id] = (doneByGoal[row.goal_id] ?? 0) + 1;
 
@@ -55,5 +57,6 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
     tags: tags.data ?? [],
     taskTags: taskTags.data ?? [],
     doneByGoal,
+    running: ((running.data ?? []) as TimeEntry[]).find((e) => e.person_id === meId) ?? null,
   } as WorkspaceData;
 }

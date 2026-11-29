@@ -24,6 +24,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CheckButton, MoonButton, WaitButton } from "./task-row";
 import { ColorDots, TaskTagsField } from "./task-bits";
+import { TimeSection } from "./time-bits";
 import { folderOptionLabel, orderedFolders } from "@/lib/folders";
 
 export const BRIEF_TEMPLATE = `🎯 Success looks like:
@@ -174,7 +175,9 @@ function PanelBody({ task }: { task: Task }) {
     me,
     goals,
     goalProgress,
+    projectById,
   } = useStore();
+  const folderBillable = projectById.get(task.project_id)?.billable_default ?? false;
   const folderGoals = goals.filter((g) => g.project_id === task.project_id);
   const domain = domainOfTask(task);
   const style = BUCKET_STYLE[domain?.slug ?? "personal"];
@@ -442,7 +445,23 @@ function PanelBody({ task }: { task: Task }) {
 
         <span className="text-[13px] text-muted-foreground">Colour</span>
         <ColorDots value={task.color} onChange={(c) => updateTask(task.id, { color: c })} />
+
+        <label htmlFor="task-billable" className="text-[13px] text-muted-foreground">
+          Billable
+        </label>
+        <select
+          id="task-billable"
+          value={task.billable == null ? "" : task.billable ? "yes" : "no"}
+          onChange={(e) => updateTask(task.id, { billable: e.target.value === "" ? null : e.target.value === "yes" })}
+          className={cn(fieldBox, "justify-self-start")}
+        >
+          <option value="">Folder default ({folderBillable ? "💵 billable" : "not billable"})</option>
+          <option value="yes">💵 Billable</option>
+          <option value="no">Not billable</option>
+        </select>
       </div>
+
+      <TimeSection task={task} titleClass={sectionTitle} />
 
       {delegated && (
         <section aria-labelledby="brief-h" className={cn("flex flex-col gap-3 rounded-2xl p-4", style.tint)}>

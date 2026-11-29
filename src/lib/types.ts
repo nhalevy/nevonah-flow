@@ -35,6 +35,27 @@ export interface Project {
   parent_id: string | null;
   /** The folder where "+ New client" puts new client folders. */
   is_client_hub: boolean;
+  /** Tasks in this folder count as billable unless the task says otherwise. */
+  billable_default: boolean;
+}
+
+/** One block of recorded time. Rates can be added later (per person / folder) without changing this. */
+export interface TimeEntry {
+  id: string;
+  workspace_id: string;
+  task_id: string | null;
+  project_id: string | null;
+  /** The task's name when the time was recorded (kept even if the task is deleted). */
+  task_title: string;
+  person_id: string | null;
+  entry_date: string; // YYYY-MM-DD
+  started_at: string | null;
+  ended_at: string | null;
+  minutes: number;
+  running: boolean;
+  billable: boolean;
+  note: string | null;
+  created_at: string;
 }
 
 export interface Goal {
@@ -88,6 +109,8 @@ export interface Task {
   goal_id: string | null;
   /** Created by someone else (Claude, a teammate): waits in the Inbox until accepted. */
   in_inbox: boolean;
+  /** null = follow the folder's "billable by default". */
+  billable: boolean | null;
   inbox_from: string | null;
   sent_back_note: string | null;
   sent_back_at: string | null;
@@ -128,6 +151,8 @@ export interface WorkspaceData {
   goals: Goal[];
   tags: Tag[];
   taskTags: TaskTag[];
+  /** My running timer, if any. */
+  running: TimeEntry | null;
   /** Finished tasks per goal (finished tasks aren't loaded, so we keep just the count). */
   doneByGoal: Record<string, number>;
 }
@@ -136,7 +161,7 @@ export interface WorkspaceData {
 export const NEW_TASK_TITLE = "New task";
 
 export const TASK_COLUMNS =
-  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, in_inbox, inbox_from, sent_back_note, sent_back_at, sort_order, completed_at, created_at, updated_at";
+  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, billable, in_inbox, inbox_from, sent_back_note, sent_back_at, sort_order, completed_at, created_at, updated_at";
 
 export const STATUS_LABEL: Record<Status, string> = {
   not_started: "Not started",
@@ -161,5 +186,7 @@ export const REPEAT_LABEL: Record<RepeatRule, string> = {
   monthly: "Every month",
 };
 
-export const PROJECT_COLUMNS = "id, domain_id, name, emoji, sort_order, archived_at, parent_id, is_client_hub";
+export const PROJECT_COLUMNS = "id, domain_id, name, emoji, sort_order, archived_at, parent_id, is_client_hub, billable_default";
+export const TIME_COLUMNS =
+  "id, workspace_id, task_id, project_id, task_title, person_id, entry_date, started_at, ended_at, minutes, running, billable, note, created_at";
 export const GOAL_COLUMNS = "id, project_id, title, emoji, sort_order, archived_at";

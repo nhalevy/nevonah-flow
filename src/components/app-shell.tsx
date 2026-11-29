@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { BUCKET_STYLE } from "@/lib/buckets";
 import { cn } from "@/lib/utils";
+import { TimerPill } from "./time-bits";
 
 function Logo() {
   return (
@@ -92,6 +93,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavLink href="/search" active={pathname === "/search"}>
           🔎 Search
         </NavLink>
+        <NavLink href="/timesheet" active={pathname === "/timesheet"}>
+          ⏱ Timesheet
+        </NavLink>
         <p className="px-3 pt-5 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">BUCKETS</p>
         {domains.map((d) => (
           <NavLink key={d.id} href={`/b/${d.slug}`} active={pathname === `/b/${d.slug}`}>
@@ -111,6 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">{children}</div>
+      <TimerPill />
 
       {/* Phone bottom bar */}
       <nav

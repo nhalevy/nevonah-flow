@@ -211,3 +211,11 @@ Each stage ends with something I can open and try.
 - Connector: `add_task` has `to_inbox` (default true). Claude sets it to false only when Neta asked in chat. `get_overview` lists Inbox and sent-back items; `list_tasks` hides them. When Claude updates a sent-back task it returns to the Inbox.
 - REST `/api/v1/tasks` (Neta's own automations) defaults to `to_inbox: false`.
 - Team members (Phase 5): a database trigger puts tasks created by any non-owner member in the Inbox.
+
+## Phase 3 — Time tracking + timesheet
+
+- `time_entries`: task, folder and task title snapshot (hours survive a deleted task), person, entry_date, started_at/ended_at, minutes, running, billable, note. One running timer per person (unique index). Rates can be added later per person/folder without changing entries.
+- Timer: ▶ Start / ■ Stop in the task panel's ⏱ TIME section; a floating pill on every page while it runs; starting another stops the first; completing or deleting the task stops it. After 3 hours the pill asks "Still working on this?" (Keep going / Stop & fix time).
+- Manual time: "45m", "1h30", "1:30", "1.5h", "10:00-11:15", "9am-1pm" plus a date. Every entry is editable (date, length, note, billable) or deletable.
+- Billable: `projects.billable_default` (switch on the folder page; client folders copy Clients), `tasks.billable` (null = follow folder), entries copy the task's value when recorded.
+- Timesheet (/timesheet): date presets + custom range, person, bucket, folder (a parent includes its client folders), billable. Grouped by bucket with subtotals; totals in h:mm and decimal hours; CSV export with BOM (Excel/Sheets, Hebrew safe).

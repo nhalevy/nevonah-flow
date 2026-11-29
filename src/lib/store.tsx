@@ -10,6 +10,8 @@ import {
   GOAL_COLUMNS,
   PROJECT_COLUMNS,
   TASK_COLUMNS,
+  TIME_COLUMNS,
+  type TimeEntry,
   type Goal,
   type Tag,
   type TagColor,
@@ -38,6 +40,7 @@ type TaskPatch = Partial<
     | "brief"
     | "repeat_rule"
     | "color"
+    | "billable"
     | "goal_id"
     | "sort_order"
     | "completed_at"
@@ -68,6 +71,10 @@ interface Store extends WorkspaceData {
   folderLabel: (projectId: string) => string;
   clientHub: Project | undefined;
   goalProgress: (goalId: string) => { done: number; total: number };
+  /** The task's own setting, or its folder's "billable by default". */
+  billableOf: (task: Task) => boolean;
+  /** Goes up whenever time entries change, so open views can refetch. */
+  timeVersion: number;
   // actions
   addTask: (input: { title: string; projectId: string; workWindow?: WorkWindow }) => Promise<Task | null>;
   updateTask: (id: string, patch: TaskPatch) => Promise<void>;
@@ -77,6 +84,12 @@ interface Store extends WorkspaceData {
   waitOn: (id: string, personId: string | null, followUp: string | null) => Promise<void>;
   backToMe: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  // time
+  startTimer: (taskId: string) => Promise<void>;
+  stopTimer: (opts?: { endAt?: string }) => Promise<void>;
+  addTimeEntry: (input: { task: Task; date: string; minutes: number; startedAt?: string; endedAt?: string; note?: string }) => Promise<void>;
+  updateTimeEntry: (id: string, patch: Partial<Pick<TimeEntry, "entry_date" | "minutes" | "note" | "billable" | "started_at" | "ended_at">>) => Promise<void>;
+  deleteTimeEntry: (id: string) => Promise<void>;
   // inbox
   acceptInbox: (id: string, input: { projectId: string; workWindow: WorkWindow }) => Promise<void>;
   sendBack: (id: string, note: string) => Promise<void>;
@@ -87,7 +100,7 @@ interface Store extends WorkspaceData {
   updateWorkspace: (patch: WorkspacePatch) => Promise<void>;
   // folders, goals, tags
   addClient: (name: string, emoji?: string) => Promise<Project | null>;
-  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "emoji">>) => Promise<void>;
+  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "emoji" | "billable_default">>) => Promise<void>;
   addGoal: (projectId: string, title: string) => Promise<Goal | null>;
   updateGoal: (id: string, patch: Partial<Pick<Goal, "title" | "emoji">>) => Promise<void>;
   deleteGoal: (id: string) => Promise<void>;
@@ -310,10 +323,111 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     [supabase, fail],
   );
 
+  // ── time ──
+  const [timeVersion, setTimeVersion] = useState(0);
+  const bumpTime = useCallback(() => setTimeVersion((v) => v + 1), []);
+
+  const billableOf = useCallback(
+    (task: Task) => task.billable ?? projectById.get(task.project_id)?.billable_default ?? false,
+    [projectById],
+  );
+
+  const stopTimer = useCallback(
+    async ({ endAt }: { endAt?: string } = {}) => {
+      const run = dataRef.current.running;
+      if (!run?.started_at) return;
+      const end = endAt ? new Date(endAt).getTime() : Date.now();
+      const minutes = Math.max(0, Math.round((end - new Date(run.started_at).getTime()) / 60000));
+      setData((d) => ({ ...d, running: null }));
+      const { error } = await supabase
+        .from("time_entries")
+        .update({ running: false, ended_at: new Date(end).toISOString(), minutes })
+        .eq("id", run.id);
+      if (error) return fail(error.message);
+      bumpTime();
+      toast(`⏱ Logged ${minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`} on "${run.task_title}"`);
+    },
+    [supabase, fail, bumpTime],
+  );
+
+  const startTimer = useCallback(
+    async (taskId: string) => {
+      const task = tasksRef.current.find((t) => t.id === taskId);
+      if (!task || !me) return;
+      if (dataRef.current.running) await stopTimer();
+      const startedAt = new Date().toISOString();
+      const { data: row, error } = await supabase
+        .from("time_entries")
+        .insert({
+          workspace_id: data.workspace.id,
+          task_id: task.id,
+          project_id: task.project_id,
+          task_title: task.title,
+          person_id: me.id,
+          entry_date: today,
+          started_at: startedAt,
+          running: true,
+          billable: billableOf(task),
+        })
+        .select(TIME_COLUMNS)
+        .single();
+      if (error) return fail(error.message);
+      setData((d) => ({ ...d, running: row as TimeEntry }));
+      bumpTime();
+      if (task.status === "not_started") {
+        setData((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === taskId ? { ...t, status: "in_progress" } : t)) }));
+        await supabase.from("tasks").update({ status: "in_progress" }).eq("id", taskId);
+      }
+    },
+    [supabase, me, today, data.workspace.id, billableOf, stopTimer, fail, bumpTime],
+  );
+
+  const addTimeEntry = useCallback(
+    async ({ task, date, minutes, startedAt, endedAt, note }: { task: Task; date: string; minutes: number; startedAt?: string; endedAt?: string; note?: string }) => {
+      const { error } = await supabase.from("time_entries").insert({
+        workspace_id: data.workspace.id,
+        task_id: task.id,
+        project_id: task.project_id,
+        task_title: task.title,
+        person_id: me?.id ?? null,
+        entry_date: date,
+        started_at: startedAt ?? null,
+        ended_at: endedAt ?? null,
+        minutes,
+        billable: billableOf(task),
+        note: note?.trim() || null,
+      });
+      if (error) return fail(error.message);
+      bumpTime();
+    },
+    [supabase, data.workspace.id, me, billableOf, fail, bumpTime],
+  );
+
+  const updateTimeEntry = useCallback(
+    async (id: string, patch: Partial<Pick<TimeEntry, "entry_date" | "minutes" | "note" | "billable" | "started_at" | "ended_at">>) => {
+      if (dataRef.current.running?.id === id) setData((d) => ({ ...d, running: d.running && { ...d.running, ...patch } }));
+      const { error } = await supabase.from("time_entries").update(patch).eq("id", id);
+      if (error) return fail(error.message);
+      bumpTime();
+    },
+    [supabase, fail, bumpTime],
+  );
+
+  const deleteTimeEntry = useCallback(
+    async (id: string) => {
+      if (dataRef.current.running?.id === id) setData((d) => ({ ...d, running: null }));
+      const { error } = await supabase.from("time_entries").delete().eq("id", id);
+      if (error) return fail(error.message);
+      bumpTime();
+    },
+    [supabase, fail, bumpTime],
+  );
+
   const complete = useCallback(
     async (id: string) => {
       const task = tasksRef.current.find((t) => t.id === id);
       if (!task) return;
+      if (dataRef.current.running?.task_id === id) await stopTimer();
       // Leaves the active lists right away.
       setData((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }));
       bumpGoal(task.goal_id, 1);
@@ -370,7 +484,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
         },
       });
     },
-    [supabase, today, fail, restore, bumpGoal],
+    [supabase, today, fail, restore, bumpGoal, stopTimer],
   );
 
   const doneForToday = useCallback(
@@ -410,7 +524,8 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
 
   const deleteTask = useCallback(
     async (id: string) => {
-      // The panel closes by itself once the task is gone.
+      // The panel closes by itself once the task is gone. Its logged hours stay on the timesheet.
+      if (dataRef.current.running?.task_id === id) await stopTimer();
       setData((d) => ({
         ...d,
         tasks: d.tasks.filter((t) => t.id !== id),
@@ -422,7 +537,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       if (error) fail(error.message);
       else toast("Task deleted");
     },
-    [supabase, fail],
+    [supabase, fail, stopTimer],
   );
 
   // ── inbox ──
@@ -624,7 +739,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   );
 
   const updateProject = useCallback(
-    async (id: string, patch: Partial<Pick<Project, "name" | "emoji">>) => {
+    async (id: string, patch: Partial<Pick<Project, "name" | "emoji" | "billable_default">>) => {
       setData((d) => ({ ...d, projects: d.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
       const { error } = await supabase.from("projects").update(patch).eq("id", id);
       if (error) fail(error.message);
@@ -771,6 +886,13 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     waitOn,
     backToMe,
     deleteTask,
+    billableOf,
+    timeVersion,
+    startTimer,
+    stopTimer,
+    addTimeEntry,
+    updateTimeEntry,
+    deleteTimeEntry,
     acceptInbox,
     sendBack,
     returnToInbox,
