@@ -2,7 +2,7 @@ import { Api, ApiError } from "@/lib/api-core";
 
 // Simple REST endpoint for automations (Make.com, Shortcuts, WhatsApp helpers…).
 //   GET  /api/v1/tasks?bucket=tmr&window=today      → open tasks (text)
-//   POST /api/v1/tasks  {"title","bucket", "project"?, "work_window"?, "due_date"?, "link_url"?, "note"?}
+//   POST /api/v1/tasks  {"title","bucket", "project"?, "work_window"?, "due_date"?, "link_url"?, "note"?, "to_inbox"?}
 // Auth: header "Authorization: Bearer nf_…"
 
 function keyFrom(request: Request) {
@@ -39,7 +39,8 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const api = new Api(key);
-    const task = await api.addTask(body);
+    // Automations are Neta's own shortcuts: straight to her list unless they ask for the Inbox.
+    const task = await api.addTask({ ...body, to_inbox: body.to_inbox === true });
     return Response.json({ ok: true, id: task.id, summary: await api.describe(task) }, { status: 201 });
   } catch (e) {
     return fail(e);

@@ -1,5 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GOAL_COLUMNS, PROJECT_COLUMNS, TASK_COLUMNS, type WorkspaceData } from "./types";
+import { GOAL_COLUMNS, PROJECT_COLUMNS, TASK_COLUMNS, type Task, type WorkspaceData } from "./types";
+
+/** Inbox and sent-back tasks are kept apart so they never show up on Home, boards or search. */
+export function splitInbox(all: Task[]) {
+  const tasks: Task[] = [];
+  const inbox: Task[] = [];
+  const sentBack: Task[] = [];
+  for (const t of all) (t.in_inbox ? inbox : t.sent_back_at ? sentBack : tasks).push(t);
+  return { tasks, inbox, sentBack };
+}
 
 /** Loads everything the app needs (open tasks only). Works with the server or the browser client. */
 export async function loadWorkspace(supabase: SupabaseClient): Promise<WorkspaceData> {
@@ -41,7 +50,7 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
     projects: projects.data ?? [],
     people: people.data ?? [],
     peopleDomains: peopleDomains.data ?? [],
-    tasks: tasks.data ?? [],
+    ...splitInbox((tasks.data ?? []) as Task[]),
     goals: goals.data ?? [],
     tags: tags.data ?? [],
     taskTags: taskTags.data ?? [],

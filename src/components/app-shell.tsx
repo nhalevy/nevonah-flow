@@ -20,7 +20,28 @@ function Logo() {
   );
 }
 
-function NavLink({ href, active, children, count }: { href: string; active: boolean; children: React.ReactNode; count?: number }) {
+function Badge({ n, className }: { n: number; className?: string }) {
+  return (
+    <span className={cn("min-w-5 rounded-full bg-[#e0607e] px-1.5 py-0.5 text-center text-[11px] leading-none font-bold text-white", className)}>
+      {n}
+      <span className="sr-only"> waiting</span>
+    </span>
+  );
+}
+
+function NavLink({
+  href,
+  active,
+  children,
+  count,
+  badge,
+}: {
+  href: string;
+  active: boolean;
+  children: React.ReactNode;
+  count?: number;
+  badge?: number;
+}) {
   return (
     <Link
       href={href}
@@ -32,6 +53,7 @@ function NavLink({ href, active, children, count }: { href: string; active: bool
     >
       {children}
       {count ? <span className="ml-auto text-xs font-normal text-muted-foreground">{count}</span> : null}
+      {badge ? <Badge n={badge} className="ml-auto" /> : null}
     </Link>
   );
 }
@@ -48,7 +70,7 @@ export function useWithOthersCount() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { domains } = useStore();
+  const { domains, inbox } = useStore();
   const othersCount = useWithOthersCount();
 
   return (
@@ -60,6 +82,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <NavLink href="/" active={pathname === "/"}>
           ✨ Home
+        </NavLink>
+        <NavLink href="/inbox" active={pathname === "/inbox"} badge={inbox.length}>
+          📥 Inbox
         </NavLink>
         <NavLink href="/others" active={pathname === "/others"} count={othersCount}>
           🤝 With Others
@@ -90,10 +115,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Phone bottom bar */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-card px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
       >
         {[
           { href: "/", icon: "✨", label: "Home", active: pathname === "/" },
+          { href: "/inbox", icon: "📥", label: "Inbox", active: pathname === "/inbox", badge: inbox.length },
           { href: "/b/personal", icon: "🗂", label: "Boards", active: pathname.startsWith("/b/") },
           { href: "/others", icon: "🤝", label: "Others", active: pathname === "/others" },
           { href: "/people", icon: "👥", label: "People", active: pathname === "/people" || pathname === "/settings" },
@@ -107,8 +133,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               item.active && "font-bold text-foreground",
             )}
           >
-            <span className="text-lg" aria-hidden="true">
-              {item.icon}
+            <span className="relative text-lg">
+              <span aria-hidden="true">{item.icon}</span>
+              {"badge" in item && item.badge ? <Badge n={item.badge} className="absolute -top-1 -right-3 px-1 py-0.5 text-[10px]" /> : null}
             </span>
             {item.label}
           </Link>

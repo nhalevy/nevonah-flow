@@ -202,3 +202,12 @@ Each stage ends with something I can open and try.
 - **Tags:** one shared list with colours (`tags`, `task_tags`). Filter chips on boards (only tags used in that bucket) and in Search. Manage them in Settings.
 - **Task colour:** 8 colours or none (`tasks.color`). Shown as a left stripe plus a soft wash in every list.
 - **Migration:** `0003_folders_goals_tags.sql`. It copies all tables into the private `backup` schema first and only adds things.
+
+## Phase 2 — Inbox
+
+- Tasks created by someone other than Neta land in the Inbox (`tasks.in_inbox = true`, `inbox_from` = who sent it). They are kept out of Home, boards, search and the task panel (the store splits them into `inbox` / `sentBack`).
+- Inbox actions: **Accept** (pick folder in any bucket + work window → joins the list), **Send back** (note → `sent_back_note`, `sent_back_at`), **Delete**. Sent-back items sit in a folded "Sent back" list with **Bring back**.
+- Badge: Inbox count in the sidebar and phone bar. The Inbox refreshes quietly when the tab regains focus and every 2 minutes.
+- Connector: `add_task` has `to_inbox` (default true). Claude sets it to false only when Neta asked in chat. `get_overview` lists Inbox and sent-back items; `list_tasks` hides them. When Claude updates a sent-back task it returns to the Inbox.
+- REST `/api/v1/tasks` (Neta's own automations) defaults to `to_inbox: false`.
+- Team members (Phase 5): a database trigger puts tasks created by any non-owner member in the Inbox.

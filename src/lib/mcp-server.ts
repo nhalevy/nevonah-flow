@@ -28,7 +28,8 @@ export function buildMcpServer(key: string) {
         "NEVONAH FLOW is Neta's calm task manager with three separate buckets: Personal, Nevonah and Chabad TMR. " +
         "Never mix buckets. Each task has a work window (when she plans to focus: today, tomorrow, this_week, next_week, someday) " +
         "that is different from its due date. Keep task names short. When she shares a chat link, attach it with add_link. " +
-        "Call get_overview first if you don't know the projects or people.",
+        "Call get_overview first if you don't know the projects or people. " +
+        "Tasks you add go to her Inbox for her to accept, unless she asked you in this chat to add them (then use to_inbox: false).",
     },
   );
 
@@ -78,7 +79,8 @@ export function buildMcpServer(key: string) {
       title: "Add a task",
       description:
         "Adds a task to a bucket. Only title and bucket are required. Optionally attach a chat link (link_url) or a note. " +
-        "If assigned to someone else, write a short brief (success looks like / why / context / don't touch / done when).",
+        "If assigned to someone else, write a short brief (success looks like / why / context / don't touch / done when). " +
+        "By default the task lands in Neta's Inbox for her to accept. Set to_inbox to false ONLY when Neta herself asked you in this chat to add it.",
       inputSchema: {
         title: z.string().min(1),
         bucket: z.string().describe('"personal", "nevonah" or "tmr"'),
@@ -90,12 +92,16 @@ export function buildMcpServer(key: string) {
         link_url: z.string().optional().describe("e.g. the URL of this chat"),
         link_title: z.string().optional(),
         note: z.string().optional().describe("Longer text to keep with the task"),
+        to_inbox: z
+          .boolean()
+          .optional()
+          .describe("Default true: goes to Neta's Inbox. false: straight onto her list, only when she asked for this task herself."),
       },
     },
     (args) =>
       run(async () => {
         const task = await api.addTask(args as Parameters<Api["addTask"]>[0]);
-        return `Added:\n${await api.describe(task)}`;
+        return `${task.in_inbox ? "Added to Neta's Inbox" : "Added to her list"}:\n${await api.describe(task)}`;
       }),
   );
 

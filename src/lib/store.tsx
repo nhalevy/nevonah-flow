@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { loadWorkspace } from "./load";
+import { loadWorkspace, splitInbox } from "./load";
 import { OpenTaskProvider } from "./open-task";
 import { effectiveWindow, nextOccurrence, todayIn, windowForDate, type Effective } from "./dates";
 import {
@@ -77,6 +77,10 @@ interface Store extends WorkspaceData {
   waitOn: (id: string, personId: string | null, followUp: string | null) => Promise<void>;
   backToMe: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  // inbox
+  acceptInbox: (id: string, input: { projectId: string; workWindow: WorkWindow }) => Promise<void>;
+  sendBack: (id: string, note: string) => Promise<void>;
+  returnToInbox: (id: string) => Promise<void>;
   addPerson: (input: { name: string; email?: string; type: PersonType; domainIds: string[] }) => Promise<Person | null>;
   updatePerson: (id: string, patch: Partial<Pick<Person, "name" | "email" | "type" | "is_active">>) => Promise<void>;
   setPersonDomains: (personId: string, domainIds: string[]) => Promise<void>;
@@ -410,11 +414,92 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       setData((d) => ({
         ...d,
         tasks: d.tasks.filter((t) => t.id !== id),
+        inbox: d.inbox.filter((t) => t.id !== id),
+        sentBack: d.sentBack.filter((t) => t.id !== id),
         taskTags: d.taskTags.filter((tt) => tt.task_id !== id),
       }));
       const { error } = await supabase.from("tasks").delete().eq("id", id);
       if (error) fail(error.message);
       else toast("Task deleted");
+    },
+    [supabase, fail],
+  );
+
+  // ── inbox ──
+  // Ids being moved right now, so a background refresh can't put them back for a moment.
+  const handling = useRef(new Set<string>());
+
+  const refreshInbox = useCallback(async () => {
+    const { data: rows, error } = await supabase
+      .from("tasks")
+      .select(TASK_COLUMNS)
+      .eq("workspace_id", data.workspace.id)
+      .neq("status", "done")
+      .or("in_inbox.eq.true,sent_back_at.not.is.null");
+    if (error) return;
+    const { inbox, sentBack } = splitInbox((rows ?? []) as Task[]);
+    const keep = (t: Task) => !handling.current.has(t.id);
+    setData((d) => ({ ...d, inbox: inbox.filter(keep), sentBack: sentBack.filter(keep) }));
+  }, [supabase, data.workspace.id]);
+
+  // New items from Claude show up when you come back to the tab, and every 2 minutes.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === "visible" && void refreshInbox();
+    const id = window.setInterval(onVisible, 120_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshInbox]);
+
+  const acceptInbox = useCallback(
+    async (id: string, { projectId, workWindow }: { projectId: string; workWindow: WorkWindow }) => {
+      const task = dataRef.current.inbox.find((t) => t.id === id);
+      if (!task) return;
+      const patch = {
+        in_inbox: false,
+        sent_back_note: null,
+        sent_back_at: null,
+        project_id: projectId,
+        work_window: workWindow,
+        window_set_on: today,
+      };
+      handling.current.add(id);
+      setData((d) => ({ ...d, inbox: d.inbox.filter((t) => t.id !== id), tasks: [...d.tasks, { ...task, ...patch }] }));
+      const { error } = await supabase.from("tasks").update(patch).eq("id", id);
+      handling.current.delete(id);
+      if (error) fail(error.message);
+      else toast(`✅ Added to your list`);
+    },
+    [supabase, today, fail],
+  );
+
+  const sendBack = useCallback(
+    async (id: string, note: string) => {
+      const task = dataRef.current.inbox.find((t) => t.id === id);
+      if (!task) return;
+      const patch = { in_inbox: false, sent_back_note: note.trim() || null, sent_back_at: new Date().toISOString() };
+      handling.current.add(id);
+      setData((d) => ({ ...d, inbox: d.inbox.filter((t) => t.id !== id), sentBack: [{ ...task, ...patch }, ...d.sentBack] }));
+      const { error } = await supabase.from("tasks").update(patch).eq("id", id);
+      handling.current.delete(id);
+      if (error) fail(error.message);
+      else toast(`↩️ Sent back${task.inbox_from ? ` to ${task.inbox_from}` : ""}`);
+    },
+    [supabase, fail],
+  );
+
+  const returnToInbox = useCallback(
+    async (id: string) => {
+      const task = dataRef.current.sentBack.find((t) => t.id === id);
+      if (!task) return;
+      const patch = { in_inbox: true, sent_back_at: null };
+      handling.current.add(id);
+      setData((d) => ({ ...d, sentBack: d.sentBack.filter((t) => t.id !== id), inbox: [...d.inbox, { ...task, ...patch }] }));
+      const { error } = await supabase.from("tasks").update(patch).eq("id", id);
+      handling.current.delete(id);
+      if (error) fail(error.message);
     },
     [supabase, fail],
   );
@@ -686,6 +771,9 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     waitOn,
     backToMe,
     deleteTask,
+    acceptInbox,
+    sendBack,
+    returnToInbox,
     addPerson,
     updatePerson,
     setPersonDomains,

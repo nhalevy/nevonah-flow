@@ -97,6 +97,8 @@ export class Api {
     const waiting = s.people.find((p) => p.id === t.waiting_on_id);
     const eff = effectiveWindow(t, today);
     const parts = [
+      t.in_inbox ? "📥 in Neta's Inbox (not accepted yet)" : null,
+      t.sent_back_at ? `↩️ sent back by Neta: "${t.sent_back_note ?? "no note"}"` : null,
       eff === "passed" ? "needs a new day" : WINDOW_LABEL[eff],
       STATUS_LABEL[t.status],
       `${domain?.name} › ${project?.name}`,
@@ -118,6 +120,7 @@ export class Api {
     const rank: Record<Effective, number> = { passed: -1, today: 0, tomorrow: 1, this_week: 2, next_week: 3, someday: 4 };
 
     const list = s.tasks
+      .filter((t) => !t.in_inbox && !t.sent_back_at)
       .filter((t) => !projectIds || projectIds.has(t.project_id))
       .filter((t) => {
         if (!opts.window) return true;
@@ -147,7 +150,17 @@ export class Api {
 
   async overview() {
     const s = await this.snapshot(true);
-    return s.domains
+    const inbox = s.tasks.filter((t) => t.in_inbox);
+    const sentBack = s.tasks.filter((t) => t.sent_back_at);
+    const extra: string[] = [];
+    if (inbox.length) extra.push(`📥 Waiting in Neta's Inbox: ${inbox.length}`, ...(await Promise.all(inbox.map((t) => this.describe(t)))));
+    if (sentBack.length)
+      extra.push(
+        "",
+        "↩️ Sent back to you by Neta (revise with update_task to return it to her Inbox, or leave it):",
+        ...(await Promise.all(sentBack.map((t) => this.describe(t)))),
+      );
+    const buckets = s.domains
       .map((d) => {
         const projects = s.projects.filter((p) => p.domain_id === d.id).map((p) => `${p.emoji} ${p.name}`);
         const people = s.people
@@ -156,6 +169,7 @@ export class Api {
         return `${d.emoji} ${d.name} (bucket: "${d.slug}")\n  Projects: ${projects.join(", ")}\n  People: ${people.join(", ") || "—"}`;
       })
       .join("\n\n");
+    return extra.length ? `${buckets}\n\n${extra.join("\n")}` : buckets;
   }
 
   async details(id: string) {
@@ -183,6 +197,8 @@ export class Api {
     link_url?: string | null;
     link_title?: string | null;
     note?: string | null;
+    /** true (default): lands in Neta's Inbox. false: straight onto her list (only when she asked for it herself). */
+    to_inbox?: boolean | null;
   }) {
     if (!input.title?.trim()) throw new ApiError("title is required");
     const domain = await this.bucket(input.bucket);
@@ -197,6 +213,7 @@ export class Api {
         window_set_on: await this.today(),
         due_date: input.due_date ?? null,
         brief: input.brief ?? null,
+        to_inbox: input.to_inbox ?? true,
       },
     });
     this.snap?.tasks.push(task);

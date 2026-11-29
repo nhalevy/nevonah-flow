@@ -86,6 +86,11 @@ export interface Task {
   repeat_rule: RepeatRule | null;
   color: TaskColor | null;
   goal_id: string | null;
+  /** Created by someone else (Claude, a teammate): waits in the Inbox until accepted. */
+  in_inbox: boolean;
+  inbox_from: string | null;
+  sent_back_note: string | null;
+  sent_back_at: string | null;
   sort_order: number;
   completed_at: string | null;
   created_at: string;
@@ -114,7 +119,12 @@ export interface WorkspaceData {
   projects: Project[];
   people: Person[];
   peopleDomains: PersonDomain[];
+  /** Open tasks on Neta's list (not in the Inbox, not sent back). */
   tasks: Task[];
+  /** Waiting in the Inbox for Accept / Send back / Delete. */
+  inbox: Task[];
+  /** Sent back to whoever created them, with a note. */
+  sentBack: Task[];
   goals: Goal[];
   tags: Tag[];
   taskTags: TaskTag[];
@@ -126,7 +136,7 @@ export interface WorkspaceData {
 export const NEW_TASK_TITLE = "New task";
 
 export const TASK_COLUMNS =
-  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, sort_order, completed_at, created_at, updated_at";
+  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, in_inbox, inbox_from, sent_back_note, sent_back_at, sort_order, completed_at, created_at, updated_at";
 
 export const STATUS_LABEL: Record<Status, string> = {
   not_started: "Not started",
