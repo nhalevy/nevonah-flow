@@ -26,7 +26,8 @@ function subscribeStorage(onChange: () => void) {
 }
 
 export function HomeView() {
-  const { domains, workspace } = useStore();
+  const { domains, workspace, isOwner, me } = useStore();
+  const firstName = isOwner ? "Neta" : (me?.name.trim().split(/s+/)[0] ?? "");
   // Remembered tab (phone): read after hydration so server and client HTML match.
   const saved = useSyncExternalStore(subscribeStorage, readSavedBucket, () => null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export function HomeView() {
             {hello.date}
           </span>
           <h1 suppressHydrationWarning className="text-2xl font-bold tracking-tight md:text-[28px]">
-            {hello.greet}, Neta ☕
+            {hello.greet}{firstName ? `, ${firstName}` : ""} ☕
           </h1>
         </div>
         <div className="w-full md:ml-auto md:w-auto md:min-w-[380px]">

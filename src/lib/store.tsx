@@ -591,6 +591,19 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     };
   }, [refreshInbox]);
 
+  // A team member's list changes when Neta assigns or shares something: refresh it the same way.
+  const isMember = data.role === "member";
+  useEffect(() => {
+    if (!isMember) return;
+    const onVisible = () => document.visibilityState === "visible" && void reload();
+    const id = window.setInterval(onVisible, 120_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isMember, reload]);
+
   const acceptInbox = useCallback(
     async (id: string, { projectId, workWindow }: { projectId: string; workWindow: WorkWindow }) => {
       const task = dataRef.current.inbox.find((t) => t.id === id);
