@@ -226,3 +226,12 @@ Each stage ends with something I can open and try.
 - /review: presets Today, This week, This month, Last 7, Last 30, Custom. Filters: bucket, folder (parent includes client folders), goal, tag, person (assignee for tasks, logger for time).
 - Big numbers (completed, new, rescheduled, 🗓 Day passed, time + billable, inbox received/accepted), completed-per-day chart (per week past 35 days), time by bucket (billable / not), goal progress, and lists: Day passed, Due in this range, Completed, New. Open tasks open the panel and have one-tap Today / Tomorrow / This week / Next week.
 - Phone: the last tab is now "⋯ More" → Settings, which links to Review, Timesheet, Search and People.
+
+## Phase 5 — Team accounts and sharing
+
+- Sign-in stays the email link. The owner invites from People → open a person → ✉️ Invite to app (email + folders). `people.invited_at` marks the invite; on first sign-in `bootstrap_workspace` matches the email, adds a `member` row and links `people.user_id`. Without an invite a new sign-in gets its own separate space.
+- `folder_shares (person_id, project_id)`: a parent folder includes its sub-folders. Changes save right away. Remove access (`remove_member`) stops their timer, drops their membership and shares; their tasks and time stay.
+- Access rules (RLS): the owner keeps full access. A member sees folders shared with them, tasks assigned to them and tasks they created; folders/buckets show only when they hold something visible. Members can't change folders, goals, people, tags (they can add tags), settings or connector keys. Time: members see and log only their own; the owner sees everyone's.
+- 🔒 Personal: the database refuses to share a Personal folder, to assign a Personal task to an invited/member person, and never shows Personal rows to a member.
+- Inbox: a task a member creates for themselves stays on their list; a task they give to Neta (create or reassign) lands in her Inbox (`route_to_inbox`). A member's Inbox shows what's waiting for Neta and what she sent back.
+- In the app a member's own card shows as "Me" and Neta's card as "Neta" (`peopleFor` in load.ts).

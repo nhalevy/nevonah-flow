@@ -8,6 +8,7 @@ import { OpenTaskProvider } from "./open-task";
 import { effectiveWindow, nextOccurrence, todayIn, windowForDate, type Effective } from "./dates";
 import {
   GOAL_COLUMNS,
+  PERSON_COLUMNS,
   PROJECT_COLUMNS,
   TASK_COLUMNS,
   TIME_COLUMNS,
@@ -108,6 +109,13 @@ interface Store extends WorkspaceData {
   updateTag: (id: string, patch: Partial<Pick<Tag, "name" | "color">>) => Promise<void>;
   deleteTag: (id: string) => Promise<void>;
   setTaskTags: (taskId: string, tagIds: string[]) => Promise<void>;
+  // team (owner only)
+  isOwner: boolean;
+  /** Folders shared with a person (a parent folder includes its sub-folders). */
+  sharesOf: (personId: string) => string[];
+  inviteMember: (personId: string, email: string, projectIds: string[]) => Promise<void>;
+  setShares: (personId: string, projectIds: string[]) => Promise<void>;
+  removeAccess: (personId: string) => Promise<void>;
   reload: () => Promise<void>;
 }
 
@@ -171,7 +179,11 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   const projectById = useMemo(() => new Map(data.projects.map((p) => [p.id, p])), [data.projects]);
   const domainById = useMemo(() => new Map(data.domains.map((d) => [d.id, d])), [data.domains]);
   const personById = useMemo(() => new Map(data.people.map((p) => [p.id, p])), [data.people]);
-  const me = useMemo(() => data.people.find((p) => p.type === "me"), [data.people]);
+  const me = useMemo(
+    () => data.people.find((p) => p.id === data.myPersonId) ?? data.people.find((p) => p.type === "me"),
+    [data.people, data.myPersonId],
+  );
+  const isOwner = data.role === "owner";
 
   const domainOfTask = useCallback(
     (task: Task) => {
@@ -195,11 +207,12 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   const isOnMyPlate = useCallback(
     (task: Task) => {
       if (task.status === "waiting" || task.status === "done") return false;
+      if (!isOwner) return !!me && task.assignee_id === me.id;
       if (!task.assignee_id) return true;
       const p = personById.get(task.assignee_id);
       return !p || p.type === "me" || p.type === "ai";
     },
-    [personById],
+    [personById, isOwner, me],
   );
 
   const goalById = useMemo(() => new Map(data.goals.map((g) => [g.id, g])), [data.goals]);
@@ -261,9 +274,18 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
         const goal = task?.goal_id ? dataRef.current.goals.find((g) => g.id === task.goal_id) : undefined;
         if (goal && goal.project_id !== patch.project_id) patch = { ...patch, goal_id: null };
       }
+      const toOwnerInbox =
+        dataRef.current.role === "member" && !!patch.assignee_id && patch.assignee_id === dataRef.current.ownerPersonId;
       patchLocal(id, patch);
       const { error } = await supabase.from("tasks").update(patch).eq("id", id);
-      if (error) fail(error.message);
+      if (error) return fail(error.message);
+      if (toOwnerInbox) {
+        setData((d) => {
+          const task = d.tasks.find((t) => t.id === id);
+          return task ? { ...d, tasks: d.tasks.filter((t) => t.id !== id), inbox: [...d.inbox, { ...task, in_inbox: true }] } : d;
+        });
+        toast("📥 Sent to Neta's Inbox");
+      }
     },
     [supabase, patchLocal, fail],
   );
@@ -287,8 +309,9 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
         fail(error.message);
         return null;
       }
-      setData((d) => ({ ...d, tasks: [...d.tasks, row as Task] }));
-      return row as Task;
+      const task = row as Task;
+      setData((d) => (task.in_inbox ? { ...d, inbox: [...d.inbox, task] } : { ...d, tasks: [...d.tasks, task] }));
+      return task;
     },
     [supabase, data.workspace.id, me, today, fail],
   );
@@ -625,7 +648,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       const { data: row, error } = await supabase
         .from("people")
         .insert({ workspace_id: data.workspace.id, name: name.trim(), email: email?.trim() || null, type })
-        .select("id, name, email, type, is_active")
+        .select(PERSON_COLUMNS)
         .single();
       if (error) {
         fail(error.message);
@@ -851,6 +874,70 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     [supabase, data.workspace.id, fail],
   );
 
+  // ── team ──
+  const sharesOf = useCallback(
+    (personId: string) => data.shares.filter((sh) => sh.person_id === personId).map((sh) => sh.project_id),
+    [data.shares],
+  );
+
+  const setShares = useCallback(
+    async (personId: string, projectIds: string[]) => {
+      const before = dataRef.current.shares.filter((sh) => sh.person_id === personId).map((sh) => sh.project_id);
+      const add = projectIds.filter((id) => !before.includes(id));
+      const remove = before.filter((id) => !projectIds.includes(id));
+      setData((d) => ({
+        ...d,
+        shares: [...d.shares.filter((sh) => sh.person_id !== personId), ...projectIds.map((project_id) => ({ person_id: personId, project_id }))],
+      }));
+      if (remove.length) {
+        const del = await supabase.from("folder_shares").delete().eq("person_id", personId).in("project_id", remove);
+        if (del.error) return fail(del.error.message);
+      }
+      if (add.length) {
+        const ins = await supabase
+          .from("folder_shares")
+          .insert(add.map((project_id) => ({ workspace_id: data.workspace.id, person_id: personId, project_id })));
+        if (ins.error) return fail(ins.error.message);
+      }
+    },
+    [supabase, data.workspace.id, fail],
+  );
+
+  const inviteMember = useCallback(
+    async (personId: string, email: string, projectIds: string[]) => {
+      const patch = { email: email.trim(), invited_at: new Date().toISOString() };
+      setData((d) => ({ ...d, people: d.people.map((p) => (p.id === personId ? { ...p, ...patch } : p)) }));
+      const { error } = await supabase.from("people").update(patch).eq("id", personId);
+      if (error) return fail(error.message);
+      await setShares(personId, projectIds);
+      toast("✉️ Invited. Tell them to sign in with that email.");
+    },
+    [supabase, fail, setShares],
+  );
+
+  const removeAccess = useCallback(
+    async (personId: string) => {
+      setData((d) => ({
+        ...d,
+        shares: d.shares.filter((sh) => sh.person_id !== personId),
+        people: d.people.map((p) => (p.id === personId ? { ...p, user_id: null, invited_at: null } : p)),
+      }));
+      const { error } = await supabase.rpc("remove_member", { p_person: personId });
+      if (error) fail(error.message);
+      else toast("Access removed. Their tasks and time stay with you.");
+    },
+    [supabase, fail],
+  );
+
+  // Folder, goal, tag, people and settings changes are the owner's (the database enforces it too).
+  const ownerOnlyVoid = useCallback(async (): Promise<void> => {
+    toast("🔒 Only Neta can change this.");
+  }, []);
+  const ownerOnly = useCallback(async (): Promise<null> => {
+    await ownerOnlyVoid();
+    return null;
+  }, [ownerOnlyVoid]);
+
   const value: Store = {
     ...data,
     today,
@@ -869,14 +956,14 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     folderLabel,
     clientHub,
     goalProgress,
-    addClient,
-    updateProject,
-    addGoal,
-    updateGoal,
-    deleteGoal,
+    addClient: isOwner ? addClient : ownerOnly,
+    updateProject: isOwner ? updateProject : ownerOnlyVoid,
+    addGoal: isOwner ? addGoal : ownerOnly,
+    updateGoal: isOwner ? updateGoal : ownerOnlyVoid,
+    deleteGoal: isOwner ? deleteGoal : ownerOnlyVoid,
     createTag,
-    updateTag,
-    deleteTag,
+    updateTag: isOwner ? updateTag : ownerOnlyVoid,
+    deleteTag: isOwner ? deleteTag : ownerOnlyVoid,
     setTaskTags,
     addTask,
     updateTask,
@@ -896,10 +983,15 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     acceptInbox,
     sendBack,
     returnToInbox,
-    addPerson,
-    updatePerson,
-    setPersonDomains,
-    updateWorkspace,
+    addPerson: isOwner ? addPerson : ownerOnly,
+    updatePerson: isOwner ? updatePerson : ownerOnlyVoid,
+    setPersonDomains: isOwner ? setPersonDomains : ownerOnlyVoid,
+    updateWorkspace: isOwner ? updateWorkspace : ownerOnlyVoid,
+    isOwner,
+    sharesOf,
+    inviteMember,
+    setShares,
+    removeAccess,
     reload,
   };
 

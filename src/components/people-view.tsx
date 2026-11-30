@@ -6,13 +6,14 @@ import { BUCKET_STYLE } from "@/lib/buckets";
 import { cn } from "@/lib/utils";
 import type { Person, PersonType } from "@/lib/types";
 import { Avatar } from "./avatar";
+import { TeamAccess } from "./team-access";
 
 const TYPE_LABEL: Record<Exclude<PersonType, "me">, string> = { person: "👤 Person", org: "🏢 Organization", ai: "🤖 AI" };
 const input =
   "h-9 rounded-[10px] bg-accent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function PeopleView() {
-  const { people } = useStore();
+  const { people, isOwner } = useStore();
   const [showInactive, setShowInactive] = useState(false);
   const others = people.filter((p) => p.type !== "me");
   const visible = others.filter((p) => showInactive || p.is_active);
@@ -22,14 +23,18 @@ export function PeopleView() {
     <main className="flex max-w-3xl flex-col gap-6 px-4 pt-6 pb-10 md:px-8 md:pt-9 md:pl-4">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">👥 People</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">Your “Who” list. Each person only shows up in the buckets you choose.</p>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          {isOwner
+            ? "Your “Who” list. Each person only shows up in the buckets you choose. Open a person to invite them to the app."
+            : "The team. You can assign tasks to anyone here."}
+        </p>
       </header>
 
-      <AddPerson />
+      {isOwner && <AddPerson />}
 
       <div className="flex flex-col gap-2">
         {visible.map((p) => (
-          <PersonRow key={p.id} person={p} />
+          isOwner ? <PersonRow key={p.id} person={p} /> : <ReadOnlyPerson key={p.id} person={p} />
         ))}
       </div>
 
@@ -138,6 +143,7 @@ function PersonRow({ person }: { person: Person }) {
           <span className="text-xs text-muted-foreground">
             {TYPE_LABEL[person.type as Exclude<PersonType, "me">]}
             {person.email ? ` · ${person.email}` : ""}
+            {person.user_id ? " · ✅ Uses the app" : person.invited_at ? " · ✉️ Invited" : ""}
           </span>
         </button>
         <DomainToggles value={domainIds} onChange={(ids) => setPersonDomains(person.id, ids)} />
@@ -193,8 +199,25 @@ function PersonRow({ person }: { person: Person }) {
               </option>
             ))}
           </select>
+          {person.type === "person" && (
+            <div className="flex w-full flex-col">
+              <TeamAccess person={person} />
+            </div>
+          )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ReadOnlyPerson({ person }: { person: Person }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-card px-4 py-3 shadow-[0_1px_2px_rgba(35,33,43,.05)]">
+      <Avatar person={person} />
+      <span dir="auto" className="text-sm font-semibold">
+        {person.name}
+      </span>
+      {person.type === "ai" && <span className="text-xs text-muted-foreground">🤖 AI</span>}
     </div>
   );
 }

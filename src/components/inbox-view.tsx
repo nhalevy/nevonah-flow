@@ -22,7 +22,8 @@ function localDay(ts: string, timeZone: string) {
 
 /** Tasks others created for Neta. Nothing joins her list until she accepts it. Grouped by bucket, never mixed. */
 export function InboxView() {
-  const { inbox, sentBack, domains, domainOfTask } = useStore();
+  const { inbox, sentBack, domains, domainOfTask, isOwner } = useStore();
+  if (!isOwner) return <MemberInbox />;
 
   return (
     <main className="flex max-w-3xl flex-col gap-6 px-4 pt-6 pb-10 md:px-8 md:pt-9 md:pl-4">
@@ -277,5 +278,47 @@ function SentBackRow({ task }: { task: Task }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** A team member's Inbox: what they gave Neta (waiting for her), and what she sent back to them. */
+function MemberInbox() {
+  const { inbox, sentBack, me } = useStore();
+  const mine = (t: Task) => !!me?.user_id && t.created_by === me.user_id;
+  const waiting = inbox.filter(mine);
+  const back = sentBack.filter(mine);
+
+  return (
+    <main className="flex max-w-3xl flex-col gap-6 px-4 pt-6 pb-10 md:px-8 md:pt-9 md:pl-4">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">📥 Inbox</h1>
+        <p className="text-sm text-muted-foreground">Tasks you gave Neta wait here until she accepts them.</p>
+      </header>
+
+      {back.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Sent back to you">
+          <h2 className="text-sm font-bold">↩️ Sent back to you · {back.length}</h2>
+          {back.map((t) => (
+            <SentBackRow key={t.id} task={t} />
+          ))}
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2" aria-label="Waiting for Neta">
+        <h2 className="text-sm font-bold">⏳ Waiting for Neta · {waiting.length}</h2>
+        {waiting.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing waiting. 🌿</p>
+        ) : (
+          waiting.map((t) => (
+            <div key={t.id} className="flex flex-col gap-1 rounded-xl bg-card px-3.5 py-3">
+              <span dir="auto" className="text-sm font-semibold">
+                {t.title}
+              </span>
+              <FromLine task={t} />
+            </div>
+          ))
+        )}
+      </section>
+    </main>
   );
 }

@@ -84,6 +84,18 @@ export interface Person {
   email: string | null;
   type: PersonType;
   is_active: boolean;
+  /** Set once they sign in to the app (team member, or the owner on her own "me" card). */
+  user_id: string | null;
+  /** Invited to the app by the owner (waiting for their first sign-in until user_id is set). */
+  invited_at: string | null;
+}
+
+export type Role = "owner" | "member";
+
+/** A folder the owner shared with a team member (a parent folder includes its sub-folders). */
+export interface FolderShare {
+  person_id: string;
+  project_id: string;
 }
 
 export interface PersonDomain {
@@ -116,6 +128,8 @@ export interface Task {
   sent_back_at: string | null;
   sort_order: number;
   completed_at: string | null;
+  /** The app user who created it (null for Claude / imports). */
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -137,6 +151,13 @@ export interface TaskNote {
 }
 
 export interface WorkspaceData {
+  /** The owner sees everything; a team member sees only what was shared with them. */
+  role: Role;
+  /** My own card in People (for a team member, their card; shown as "Me"). */
+  myPersonId: string | null;
+  /** The owner's card (tasks given to it by a team member land in her Inbox). */
+  ownerPersonId: string | null;
+  shares: FolderShare[];
   workspace: Workspace;
   domains: Domain[];
   projects: Project[];
@@ -161,7 +182,7 @@ export interface WorkspaceData {
 export const NEW_TASK_TITLE = "New task";
 
 export const TASK_COLUMNS =
-  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, billable, in_inbox, inbox_from, sent_back_note, sent_back_at, sort_order, completed_at, created_at, updated_at";
+  "id, workspace_id, project_id, assignee_id, waiting_on_id, title, status, work_window, window_set_on, due_date, follow_up_date, brief, repeat_rule, color, goal_id, billable, in_inbox, inbox_from, sent_back_note, sent_back_at, sort_order, completed_at, created_by, created_at, updated_at";
 
 export const STATUS_LABEL: Record<Status, string> = {
   not_started: "Not started",
@@ -189,4 +210,5 @@ export const REPEAT_LABEL: Record<RepeatRule, string> = {
 export const PROJECT_COLUMNS = "id, domain_id, name, emoji, sort_order, archived_at, parent_id, is_client_hub, billable_default";
 export const TIME_COLUMNS =
   "id, workspace_id, task_id, project_id, task_title, person_id, entry_date, started_at, ended_at, minutes, running, billable, note, created_at";
+export const PERSON_COLUMNS = "id, name, email, type, is_active, user_id, invited_at";
 export const GOAL_COLUMNS = "id, project_id, title, emoji, sort_order, archived_at";

@@ -12,7 +12,7 @@ import type { Tag } from "@/lib/types";
 const card = "flex flex-col gap-3 rounded-[20px] bg-card p-5 shadow-[0_1px_2px_rgba(35,33,43,.05)]";
 
 export function SettingsView() {
-  const { workspace, updateWorkspace, tags } = useStore();
+  const { workspace, updateWorkspace, tags, isOwner } = useStore();
   const [sendFrom, setSendFrom] = useState(workspace.send_from_email ?? "");
   const [checklist, setChecklist] = useState(workspace.client_checklist.join("\n"));
 
@@ -50,6 +50,18 @@ export function SettingsView() {
         </Link>
       </nav>
 
+      {!isOwner && (
+        <section className={card}>
+          <h2 className="text-sm font-bold">👋 You&apos;re on Neta&apos;s team</h2>
+          <p className="text-[13px] text-muted-foreground">
+            You see the folders Neta shared with you, tasks assigned to you, and tasks you created. Give a task to Neta and it lands in
+            her Inbox.
+          </p>
+        </section>
+      )}
+
+      {isOwner && (
+        <>
       <section className={card}>
         <label htmlFor="send-from" className="text-sm font-bold">
           📧 Send briefs from
@@ -116,6 +128,8 @@ export function SettingsView() {
           Open import
         </Link>
       </section>
+        </>
+      )}
 
       <button type="button" onClick={signOut} className="self-start rounded-xl px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-card">
         Sign out

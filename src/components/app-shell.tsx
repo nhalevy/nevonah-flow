@@ -71,7 +71,9 @@ export function useWithOthersCount() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { domains, inbox } = useStore();
+  const { domains, inbox, sentBack, isOwner, me } = useStore();
+  // A team member's badge counts what Neta sent back to them; the owner's counts her Inbox.
+  const inboxBadge = isOwner ? inbox.length : sentBack.filter((t) => !!me?.user_id && t.created_by === me.user_id).length;
   const othersCount = useWithOthersCount();
 
   return (
@@ -84,7 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavLink href="/" active={pathname === "/"}>
           ✨ Home
         </NavLink>
-        <NavLink href="/inbox" active={pathname === "/inbox"} badge={inbox.length}>
+        <NavLink href="/inbox" active={pathname === "/inbox"} badge={inboxBadge}>
           📥 Inbox
         </NavLink>
         <NavLink href="/others" active={pathname === "/others"} count={othersCount}>
@@ -127,8 +129,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {[
           { href: "/", icon: "✨", label: "Home", active: pathname === "/" },
-          { href: "/inbox", icon: "📥", label: "Inbox", active: pathname === "/inbox", badge: inbox.length },
-          { href: "/b/personal", icon: "🗂", label: "Boards", active: pathname.startsWith("/b/") },
+          { href: "/inbox", icon: "📥", label: "Inbox", active: pathname === "/inbox", badge: inboxBadge },
+          { href: `/b/${domains[0]?.slug ?? "personal"}`, icon: "🗂", label: "Boards", active: pathname.startsWith("/b/") },
           { href: "/others", icon: "🤝", label: "Others", active: pathname === "/others" },
           { href: "/settings", icon: "⋯", label: "More", active: ["/people", "/settings", "/review", "/timesheet", "/search"].includes(pathname) },
         ].map((item) => (
