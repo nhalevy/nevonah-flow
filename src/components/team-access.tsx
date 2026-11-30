@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { BUCKET_STYLE } from "@/lib/buckets";
 import { orderedFolders } from "@/lib/folders";
@@ -12,7 +13,8 @@ const input =
 
 /** Owner only: invite a person to the app and choose which folders they can see. Personal is never offered. */
 export function TeamAccess({ person }: { person: Person }) {
-  const { sharesOf, inviteMember, setShares, removeAccess } = useStore();
+  const { sharesOf, inviteMember, setShares, removeAccess, startPreview } = useStore();
+  const router = useRouter();
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState(person.email ?? "");
   const [picked, setPicked] = useState<string[]>([]);
@@ -88,6 +90,16 @@ export function TeamAccess({ person }: { person: Person }) {
         <span className="text-xs text-muted-foreground">Folders they can see (changes save right away)</span>
         <FolderPicker value={shared} onChange={(ids) => setShares(person.id, ids)} />
       </div>
+      <button
+        type="button"
+        onClick={() => {
+          startPreview(person.id);
+          router.push("/");
+        }}
+        className="self-start rounded-xl bg-ai-tint px-3.5 py-2 text-[13px] font-semibold text-ai-ink"
+      >
+        👀 See as {person.name.trim().split(/\s+/)[0]}
+      </button>
       <p className="text-xs text-muted-foreground">🔒 Personal is never shared. They also see tasks you assign them, and tasks they create.</p>
       {confirmRemove ? (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">

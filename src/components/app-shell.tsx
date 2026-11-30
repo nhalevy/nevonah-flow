@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { BUCKET_STYLE } from "@/lib/buckets";
 import { cn } from "@/lib/utils";
@@ -71,7 +71,8 @@ export function useWithOthersCount() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { domains, inbox, sentBack, isOwner, me } = useStore();
+  const { domains, inbox, sentBack, isOwner, me, previewPerson, exitPreview } = useStore();
+  const router = useRouter();
   // A team member's badge counts what Neta sent back to them; the owner's counts her Inbox.
   const inboxBadge = isOwner ? inbox.length : sentBack.filter((t) => !!me?.user_id && t.created_by === me.user_id).length;
   const othersCount = useWithOthersCount();
@@ -95,12 +96,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavLink href="/search" active={pathname === "/search"}>
           🔎 Search
         </NavLink>
-        <NavLink href="/review" active={pathname === "/review"}>
-          🔍 Review
-        </NavLink>
-        <NavLink href="/timesheet" active={pathname === "/timesheet"}>
-          ⏱ Timesheet
-        </NavLink>
+        {!previewPerson && (
+          <>
+            <NavLink href="/review" active={pathname === "/review"}>
+              🔍 Review
+            </NavLink>
+            <NavLink href="/timesheet" active={pathname === "/timesheet"}>
+              ⏱ Timesheet
+            </NavLink>
+          </>
+        )}
         <p className="px-3 pt-5 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">BUCKETS</p>
         {domains.map((d) => (
           <NavLink key={d.id} href={`/b/${d.slug}`} active={pathname === `/b/${d.slug}`}>
@@ -119,7 +124,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        {previewPerson && (
+          <div
+            role="status"
+            className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-ai-tint px-4 py-2.5 text-[13px] text-ai-ink md:px-8 md:pl-4"
+          >
+            <span className="font-semibold">👀 Seeing the app as {previewPerson.name}</span>
+            <span className="opacity-80">Read-only: what they see when they sign in.</span>
+            <button
+              type="button"
+              onClick={() => {
+                exitPreview();
+                router.push("/people");
+              }}
+              className="ml-auto rounded-xl bg-card px-3 py-1.5 font-semibold text-foreground shadow-[inset_0_0_0_1px_var(--input)]"
+            >
+              ✕ Exit preview
+            </button>
+          </div>
+        )}
+        {children}
+      </div>
       <TimerPill />
 
       {/* Phone bottom bar */}

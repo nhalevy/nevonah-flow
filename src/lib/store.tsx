@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { loadWorkspace, splitInbox } from "./load";
 import { OpenTaskProvider } from "./open-task";
+import { previewData } from "./preview";
 import { effectiveWindow, nextOccurrence, todayIn, windowForDate, type Effective } from "./dates";
 import {
   GOAL_COLUMNS,
@@ -116,10 +117,24 @@ interface Store extends WorkspaceData {
   inviteMember: (personId: string, email: string, projectIds: string[]) => Promise<void>;
   setShares: (personId: string, projectIds: string[]) => Promise<void>;
   removeAccess: (personId: string) => Promise<void>;
+  /** Owner only: a read-only look at the app as a team member sees it. */
+  previewPerson: Person | undefined;
+  startPreview: (personId: string) => void;
+  exitPreview: () => void;
   reload: () => Promise<void>;
 }
 
 const StoreContext = createContext<Store | null>(null);
+
+const PREVIEW_BLOCKED = [
+  "addTask", "updateTask", "setWindow", "complete", "doneForToday", "waitOn", "backToMe", "deleteTask",
+  "startTimer", "stopTimer", "addTimeEntry", "updateTimeEntry", "deleteTimeEntry",
+  "acceptInbox", "sendBack", "returnToInbox",
+  "addPerson", "updatePerson", "setPersonDomains", "updateWorkspace",
+  "addClient", "updateProject", "addGoal", "updateGoal", "deleteGoal",
+  "createTag", "updateTag", "deleteTag", "setTaskTags",
+  "inviteMember", "setShares", "removeAccess",
+] as const;
 const NO_TAGS: Tag[] = [];
 
 function findClientHub(projects: Project[], domains: Domain[]) {
@@ -139,7 +154,11 @@ export function useStore(): Store {
 
 export function StoreProvider({ initial, children }: { initial: WorkspaceData; children: React.ReactNode }) {
   const supabase = useMemo(() => createClient(), []);
-  const [data, setData] = useState<WorkspaceData>(initial);
+  const [raw, setData] = useState<WorkspaceData>(initial);
+  // "See as …": the owner's data, filtered with the team member rules. Read-only.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const data = useMemo(() => (previewId && raw.role === "owner" ? previewData(raw, previewId) : raw), [raw, previewId]);
+  const previewPerson = useMemo(() => (previewId ? raw.people.find((p) => p.id === previewId) : undefined), [raw.people, previewId]);
   const [today, setToday] = useState(() => todayIn(initial.workspace.timezone));
   const tasksRef = useRef(data.tasks);
   const dataRef = useRef(data);
@@ -951,6 +970,17 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     return null;
   }, [ownerOnlyVoid]);
 
+  const startPreview = useCallback((personId: string) => setPreviewId(personId), []);
+  const exitPreview = useCallback(() => setPreviewId(null), []);
+  // In the preview nothing can be changed: every action just says so.
+  const previewStubs = useMemo(() => {
+    const stub = async () => {
+      toast("👀 This is a preview. Nothing changes here.");
+      return null;
+    };
+    return Object.fromEntries(PREVIEW_BLOCKED.map((k) => [k, stub])) as unknown as Partial<Store>;
+  }, []);
+
   const value: Store = {
     ...data,
     today,
@@ -1005,11 +1035,14 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     inviteMember,
     setShares,
     removeAccess,
+    previewPerson,
+    startPreview,
+    exitPreview,
     reload,
   };
 
   return (
-    <StoreContext.Provider value={value}>
+    <StoreContext.Provider value={previewPerson ? { ...value, ...previewStubs } : value}>
       <OpenTaskProvider>{children}</OpenTaskProvider>
     </StoreContext.Provider>
   );
