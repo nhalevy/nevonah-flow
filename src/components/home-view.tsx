@@ -27,7 +27,7 @@ function subscribeStorage(onChange: () => void) {
 
 export function HomeView() {
   const { domains, workspace, isOwner, me } = useStore();
-  const firstName = isOwner ? "Neta" : (me?.name.trim().split(/s+/)[0] ?? "");
+  const firstName = isOwner ? "Neta" : (me?.name.trim().split(/\s+/)[0] ?? "");
   // Remembered tab (phone): read after hydration so server and client HTML match.
   const saved = useSyncExternalStore(subscribeStorage, readSavedBucket, () => null);
   const [chosen, setChosen] = useState<string | null>(null);
