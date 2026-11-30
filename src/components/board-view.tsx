@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { useOpenTask } from "@/lib/open-task";
@@ -25,9 +25,44 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "ai", label: "🤖 With AI" },
 ];
 
+// "🙋 Just mine" is remembered on this device (so the boards stay calm every time you open them).
+const MINE_KEY = "nf-board-mine";
+const MINE_EVENT = "nf-board-mine";
+function readMine() {
+  try {
+    return localStorage.getItem(MINE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function subscribeMine(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(MINE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(MINE_EVENT, onChange);
+  };
+}
+function saveMine(on: boolean) {
+  try {
+    localStorage.setItem(MINE_KEY, on ? "1" : "0");
+  } catch {
+    // private window: it just won't be remembered
+  }
+  window.dispatchEvent(new Event(MINE_EVENT));
+}
+
 export function BoardView({ slug }: { slug: string }) {
-  const { domains, projects, tasks, domainOfTask, effective, personById, tags, taskTags, childrenOf } = useStore();
+  const { domains, projects, tasks, domainOfTask, effective, personById, tags, taskTags, childrenOf, me, isOwner } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
+  const onlyMine = useSyncExternalStore(subscribeMine, readMine, () => false);
+  // Mine = assigned to me, to an AI helper, or to nobody. (A team member: only what's assigned to them.)
+  const isMine = (t: Task) => {
+    if (!isOwner) return !!me && t.assignee_id === me.id;
+    if (!t.assignee_id) return true;
+    const type = personById.get(t.assignee_id)?.type;
+    return !type || type === "me" || type === "ai";
+  };
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const domain = domains.find((d) => d.slug === slug);
 
@@ -58,6 +93,7 @@ export function BoardView({ slug }: { slug: string }) {
 
   const passes = (t: Task) => {
     if (tagged && !tagged.has(t.id)) return false;
+    if (onlyMine && !isMine(t)) return false;
     const e = effective(t);
     switch (filter) {
       case "all":
@@ -126,6 +162,19 @@ export function BoardView({ slug }: { slug: string }) {
             {f.label}
           </button>
         ))}
+        <span className="mx-1 w-px self-stretch bg-border" aria-hidden="true" />
+        <button
+          type="button"
+          aria-pressed={onlyMine}
+          onClick={() => saveMine(!onlyMine)}
+          title={isOwner ? "Only tasks for me, my AI helpers, or nobody yet" : "Only tasks assigned to me"}
+          className={cn(
+            "rounded-full px-3 py-1.5 text-xs font-semibold",
+            onlyMine ? "bg-primary text-primary-foreground" : "bg-card text-secondary-foreground shadow-[inset_0_0_0_1px_var(--input)] hover:bg-accent",
+          )}
+        >
+          🙋 {isOwner ? "Me + AI" : "Just mine"}
+        </button>
       </div>
 
       {tagsHere.length > 0 && (
