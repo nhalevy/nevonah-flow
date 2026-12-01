@@ -124,6 +124,9 @@ interface Store extends WorkspaceData {
   reload: () => Promise<void>;
 }
 
+/** New client folders start with the checklist from Settings. Paused by Neta: folders start empty. */
+export const CLIENT_CHECKLIST_ON = false;
+
 const StoreContext = createContext<Store | null>(null);
 
 const PREVIEW_BLOCKED = [
@@ -767,8 +770,8 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       const folder = row as Project;
       setData((d) => ({ ...d, projects: [...d.projects, folder] }));
 
-      // Starter checklist: the first step this week, the rest someday.
-      const steps = dataRef.current.workspace.client_checklist.map((x) => x.trim()).filter(Boolean);
+      // Starter checklist: the first step this week, the rest someday. Paused for now (CLIENT_CHECKLIST_ON).
+      const steps = CLIENT_CHECKLIST_ON ? dataRef.current.workspace.client_checklist.map((x) => x.trim()).filter(Boolean) : [];
       if (steps.length) {
         const base = Date.now() / 1000;
         const { data: rows, error: taskError } = await supabase

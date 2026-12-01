@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useStore } from "@/lib/store";
+import { CLIENT_CHECKLIST_ON, useStore } from "@/lib/store";
 import { COLOR_HEX, TAG_COLORS, TASK_COLORS, tagStyle } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import type { Tag, TagColor, Task, TaskColor } from "@/lib/types";
@@ -206,7 +206,7 @@ export function NewClientButton({ className, onCreated }: { className?: string; 
             placeholder="Client name"
             className="h-9 rounded-lg bg-accent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          {workspace.client_checklist.length > 0 && (
+          {CLIENT_CHECKLIST_ON && workspace.client_checklist.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Starts with: {workspace.client_checklist.join(" · ")}
             </p>

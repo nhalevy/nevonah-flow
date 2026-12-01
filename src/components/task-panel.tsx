@@ -459,6 +459,9 @@ function PanelBody({ task }: { task: Task }) {
           <option value="yes">💵 Billable</option>
           <option value="no">Not billable</option>
         </select>
+
+        <span className="text-[13px] text-muted-foreground">Added</span>
+        <AddedOn task={task} />
       </div>
 
       <TimeSection task={task} titleClass={sectionTitle} />
@@ -708,5 +711,23 @@ function NotesSection({ task }: { task: Task }) {
         </article>
       ))}
     </section>
+  );
+}
+
+/** When the task was created (in the workspace time zone), how long ago, and who sent it if it came through the Inbox. */
+function AddedOn({ task }: { task: Task }) {
+  const { today, workspace, people } = useStore();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: workspace.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(task.created_at),
+  );
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
+  const ago = days >= 2 ? ` · ${days} days ago` : "";
+  const by = task.inbox_from ?? (task.created_by ? people.find((p) => p.user_id === task.created_by && p.type !== "me")?.name : undefined);
+  return (
+    <span className="text-[13px] text-secondary-foreground">
+      🌱 {formatShortDate(day, today)}
+      {ago}
+      {by && ` · by ${by}`}
+    </span>
   );
 }

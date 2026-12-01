@@ -85,7 +85,7 @@ export function SettingsView() {
           🤝 New client starter checklist
         </label>
         <p className="text-[13px] text-muted-foreground">
-          One step per line. Each new client folder starts with these as tasks: the first one in This week, the rest in Someday.
+          ⏸ Paused for now: new client folders start empty. Your list is kept here for when you turn it back on.
         </p>
         <textarea
           id="client-checklist"
