@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { NEW_TASK_TITLE, STATUS_LABEL, WINDOW_LABEL, type Project, type Task } from "@/lib/types";
 import { Avatar } from "./avatar";
 import { CheckButton } from "./task-row";
-import { NewClientButton, TagPills } from "./task-bits";
+import { NewFolderButton, TagPills } from "./task-bits";
 import { RunningDot } from "./time-bits";
 import { COLOR_HEX, taskColorStyle } from "@/lib/colors";
 
@@ -226,7 +226,7 @@ function rank(e: Effective) {
 }
 
 function Column({ project, tasks, subs }: { project: Project; tasks: Task[]; subs: { folder: Project; tasks: Task[] }[] }) {
-  const { addTask, clientHub } = useStore();
+  const { addTask } = useStore();
   const openTask = useOpenTask();
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
@@ -258,7 +258,7 @@ function Column({ project, tasks, subs }: { project: Project; tasks: Task[]; sub
         <span className="ml-auto text-xs font-semibold text-muted-foreground">
           {tasks.length + subs.reduce((n, g) => n + g.tasks.length, 0)}
         </span>
-        {clientHub?.id === project.id && <NewClientButton className="bg-card" />}
+        <NewFolderButton parent={project} className="bg-card" />
       </div>
       {tasks.map((t) => (
         <Card key={t.id} task={t} />

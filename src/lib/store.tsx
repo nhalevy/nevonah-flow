@@ -101,7 +101,8 @@ interface Store extends WorkspaceData {
   setPersonDomains: (personId: string, domainIds: string[]) => Promise<void>;
   updateWorkspace: (patch: WorkspacePatch) => Promise<void>;
   // folders, goals, tags
-  addClient: (name: string, emoji?: string) => Promise<Project | null>;
+  /** A new sub-folder (project) inside a top-level folder. In the Clients folder it is a client folder. */
+  addFolder: (parentId: string, name: string, emoji?: string) => Promise<Project | null>;
   updateProject: (id: string, patch: Partial<Pick<Project, "name" | "emoji" | "billable_default">>) => Promise<void>;
   addGoal: (projectId: string, title: string) => Promise<Goal | null>;
   updateGoal: (id: string, patch: Partial<Pick<Goal, "title" | "emoji">>) => Promise<void>;
@@ -134,7 +135,7 @@ const PREVIEW_BLOCKED = [
   "startTimer", "stopTimer", "addTimeEntry", "updateTimeEntry", "deleteTimeEntry",
   "acceptInbox", "sendBack", "returnToInbox",
   "addPerson", "updatePerson", "setPersonDomains", "updateWorkspace",
-  "addClient", "updateProject", "addGoal", "updateGoal", "deleteGoal",
+  "addFolder", "updateProject", "addGoal", "updateGoal", "deleteGoal",
   "createTag", "updateTag", "deleteTag", "setTaskTags",
   "inviteMember", "setShares", "removeAccess",
 ] as const;
@@ -745,10 +746,11 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
   );
 
   // ── folders ──
-  const addClient = useCallback(
-    async (name: string, emoji = "🗂️") => {
-      const hub = findClientHub(dataRef.current.projects, dataRef.current.domains);
+  const addFolder = useCallback(
+    async (parentId: string, name: string, emoji = "🗂️") => {
+      const hub = dataRef.current.projects.find((p) => p.id === parentId && !p.parent_id);
       if (!hub || !name.trim()) return null;
+      const isClient = findClientHub(dataRef.current.projects, dataRef.current.domains)?.id === hub.id;
       const { data: row, error } = await supabase
         .from("projects")
         .insert({
@@ -771,7 +773,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
       setData((d) => ({ ...d, projects: [...d.projects, folder] }));
 
       // Starter checklist: the first step this week, the rest someday. Paused for now (CLIENT_CHECKLIST_ON).
-      const steps = CLIENT_CHECKLIST_ON ? dataRef.current.workspace.client_checklist.map((x) => x.trim()).filter(Boolean) : [];
+      const steps = isClient && CLIENT_CHECKLIST_ON ? dataRef.current.workspace.client_checklist.map((x) => x.trim()).filter(Boolean) : [];
       if (steps.length) {
         const base = Date.now() / 1000;
         const { data: rows, error: taskError } = await supabase
@@ -1002,7 +1004,7 @@ export function StoreProvider({ initial, children }: { initial: WorkspaceData; c
     folderLabel,
     clientHub,
     goalProgress,
-    addClient: isOwner ? addClient : ownerOnly,
+    addFolder: isOwner ? addFolder : ownerOnly,
     updateProject: isOwner ? updateProject : ownerOnlyVoid,
     addGoal: isOwner ? addGoal : ownerOnly,
     updateGoal: isOwner ? updateGoal : ownerOnlyVoid,

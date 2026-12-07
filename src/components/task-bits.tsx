@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CLIENT_CHECKLIST_ON, useStore } from "@/lib/store";
 import { COLOR_HEX, TAG_COLORS, TASK_COLORS, tagStyle } from "@/lib/colors";
 import { cn } from "@/lib/utils";
-import type { Tag, TagColor, Task, TaskColor } from "@/lib/types";
+import type { Project, Tag, TagColor, Task, TaskColor } from "@/lib/types";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** Small coloured tag pills (read-only). */
@@ -161,19 +161,21 @@ export function TaskTagsField({ task }: { task: Task }) {
   );
 }
 
-/** "+ New client": a small popover asking for the client's name. */
-export function NewClientButton({ className, onCreated }: { className?: string; onCreated?: (id: string) => void }) {
-  const { addClient, clientHub, workspace } = useStore();
+/** "+ New project" on a top-level folder ("+ New client" on the Clients folder): a small popover asking for the name. */
+export function NewFolderButton({ parent, className, onCreated }: { parent: Project; className?: string; onCreated?: (id: string) => void }) {
+  const { addFolder, clientHub, workspace, isOwner } = useStore();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!clientHub) return null;
+  if (!isOwner || parent.parent_id) return null;
+  const isClient = clientHub?.id === parent.id;
+  const noun = isClient ? "client" : "project";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
-    const folder = await addClient(name);
+    const folder = await addFolder(parent.id, name);
     setBusy(false);
     if (folder) {
       setName("");
@@ -190,23 +192,23 @@ export function NewClientButton({ className, onCreated }: { className?: string; 
           className,
         )}
       >
-        ＋ New client
+        ＋ New {noun}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
         <form onSubmit={submit} className="flex flex-col gap-2.5">
-          <label htmlFor="client-name" className="text-sm font-bold">
-            🤝 New client
+          <label htmlFor="folder-name" className="text-sm font-bold">
+            {isClient ? "🤝 New client" : `🗂️ New project in ${parent.name}`}
           </label>
           <input
-            id="client-name"
+            id="folder-name"
             dir="auto"
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Client name"
+            placeholder={isClient ? "Client name" : "Project name"}
             className="h-9 rounded-lg bg-accent px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          {CLIENT_CHECKLIST_ON && workspace.client_checklist.length > 0 && (
+          {isClient && CLIENT_CHECKLIST_ON && workspace.client_checklist.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Starts with: {workspace.client_checklist.join(" · ")}
             </p>
@@ -216,7 +218,7 @@ export function NewClientButton({ className, onCreated }: { className?: string; 
             disabled={busy || !name.trim()}
             className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
           >
-            Create client folder
+            Create {noun} folder
           </button>
         </form>
       </PopoverContent>

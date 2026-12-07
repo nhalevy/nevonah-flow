@@ -9,7 +9,7 @@ import { EFFECTIVE_RANK, type Effective } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { NEW_TASK_TITLE, WINDOW_LABEL, type Goal, type WorkWindow } from "@/lib/types";
 import { TaskRow } from "./task-row";
-import { NewClientButton } from "./task-bits";
+import { NewFolderButton } from "./task-bits";
 
 const GROUP_ORDER: Effective[] = ["passed", "today", "tomorrow", "this_week", "next_week", "someday"];
 const GOAL_NUDGE = 3;
@@ -125,15 +125,15 @@ export function FolderView({ id }: { id: string }) {
 
       <GoalsSection folderId={folder.id} goals={folderGoals} activeGoal={activeGoal} onPick={setGoalFilter} solid={style.solid} />
 
-      {(subs.length > 0 || isHub) && (
+      {(subs.length > 0 || !folder.parent_id) && (
         <section aria-labelledby="subs-h" className="flex flex-col gap-2.5">
           <div className="flex items-center">
             <h2 id="subs-h" className="text-xs font-bold tracking-[0.08em] text-muted-foreground">
-              {isHub ? "CLIENTS" : "FOLDERS"}
+              {isHub ? "CLIENTS" : "PROJECTS"}
             </h2>
-            {isHub && <NewClientButton className="ml-auto bg-card" />}
+            <NewFolderButton parent={folder} className="ml-auto bg-card" />
           </div>
-          {subs.length === 0 && <p className="text-[13px] text-muted-foreground">No clients yet. Add your first one ↑</p>}
+          {subs.length === 0 && <p className="text-[13px] text-muted-foreground">No {isHub ? "clients" : "projects"} yet. Add your first one ↑</p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {subs.map((c) => {
               const count = tasks.filter((t) => t.project_id === c.id && t.status !== "done").length;
